@@ -53,3 +53,14 @@ Para que Capacasa sirva a cualquiera que viva en Catalunya (Àlex, 08-11), `extr
 - Un día que el fichero no trae pero `red.json` sí: la web toma para ese pueblo el último día del mismo tipo (laborable, sábado o domingo) y dice «Horari aproximat» (`addPart` en `src/time.ts`).
 - Si el fichero no se puede generar (una estación nueva sin comarca) o no pasa sus reglas, `red.json` se publica igual y `rodalies.json` se queda como estaba, con un aviso en el run del robot.
 - Hoy no entra la R3 (desde La Garriga va en autobús hasta Fabra i Puig por obras, al menos hasta finales de 2026) ni la R7 ni la R8: las estaciones de sus rutas ya tienen comarca, así que entrarán solas el día que vuelva un tren directo.
+
+## `data/fgc.json` · los trenes de FGC (01-12-2026)
+
+Paso siguiente de «cualquiera que viva en Catalunya» (Àlex, 01-12: «FGC primero»). `scripts/extract_fgc.py` lo escribe desde el GTFS abierto de FGC (`dadesobertes.fgc.cat`, conjunto `gtfs_zip`, CC BY 4.0, que pide citar a Ferrocarrils de la Generalitat de Catalunya). La web aún no lo lee.
+
+- Misma forma que `rodalies.json`, 14 días. `fuente`: «Font de les dades: Ferrocarrils de la Generalitat de Catalunya (CC BY 4.0)».
+- Un tren entra si para en **Plaça de Catalunya (`PC`) o Plaça Espanya (`PE`)** y en una estación de fuera del municipio de Barcelona. Las estaciones de FGC dentro de Barcelona (`BARCELONA` del script: Provença, Gràcia, Sarrià, Magòria…) llevan `"barcelona": true`; las demás, `comarca` (`COMARCA_FGC`, por nombre, sacada del municipio de OpenStreetMap), `lineas` y `ll`. Los id son los de la estación madre de FGC (dos o tres letras: `IG` Igualada), que nunca coinciden con los de Renfe (números).
+- Solo trenes (`route_type` 1 y 2: S1, S2, S3, S4, S8, S9, L8, R5, R50, R53, R6, R60, R63); fuera la L6, la L7 y la L12 (no salen de Barcelona), Lleida–La Pobla (no llega), los cremalleras, los funiculares y los autobuses.
+- FGC da un `trip_id` por servicio: el mismo horario (línea y paradas a la misma hora) en varios días se guarda una vez, con el primer `trip_id` como `n`. El `trip_id` de cada día, que pide su tiempo real, aún no se guarda.
+- Reglas (`check_datos.py --fgc`): las de `rodalies.json` con sus líneas (`PRODUCTOS_FGC`), sus pueblos (`PUEBLOS_FGC`) y su fuente. En la regla 12 la mediana es la de los sábados y domingos (`finde`): FGC hace la mitad de los S1 y S2 en fin de semana y festivo, y la S9 solo circula entre semana; las R50/R53 y R60/R63 cuentan con la R5 y la R6.
+- Si FGC no responde (su servidor corta conexiones; cada fichero se pide hasta cinco veces) o el fichero no pasa sus reglas, se queda el de ayer con un aviso en el run y no frena los horarios de Renfe.

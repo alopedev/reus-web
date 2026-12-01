@@ -58,6 +58,16 @@ BARCELONA_CIUTAT = {SANTS, PDG, CLOT, FRANCA, "78805", "78804", "79004", "78806"
 PUEBLOS_RODALIES = ["Badalona", "Mataró", "Blanes", "L'Hospitalet de Llobregat", "Sabadell Centre",
                     "Terrassa Estació del Nord", "Manresa", "Martorell Central", "Vilafranca del Penedès",
                     "Castelldefels", "Sitges", "Cardedeu", "Llinars del Vallès"]
+# data/fgc.json (01-12-2026): FGC's trains between Plaça de Catalunya or Plaça Espanya and a station outside the city.
+# The semi-fast R50/R53 and R60/R63 run a few trains on weekdays: rule 12 counts them with the R5 and the R6
+PRODUCTOS_FGC = {"S1", "S2", "S3", "S4", "S8", "S9", "L8", "R5", "R50", "R53", "R6", "R60", "R63"}
+FAMILIA_FGC = {"R50": "R5", "R53": "R5", "R60": "R6", "R63": "R6"}
+FUENTE_FGC = "Font de les dades: Ferrocarrils de la Generalitat de Catalunya (CC BY 4.0)"
+BARCELONA_FGC = {"PC", "PE", "PR", "GR", "SG", "MN", "BN", "TT", "SR", "RE", "PM", "PD", "EP", "TB", "PF", "VS", "VR",
+                 "VL", "LP", "MG"}
+PUEBLOS_FGC = ["Sant Cugat Centre", "Terrassa Nacions Unides", "Sabadell Parc del Nord", "Rubí Centre",
+               "Universitat Autònoma", "Cornellà Riera", "Sant Boi", "Martorell Enllaç", "Olesa de Montserrat",
+               "Manresa-Baixador", "Igualada", "Piera"]
 
 # the 59 towns with a direct train to Barcelona (by stops.txt name), sorted.
 # See docs/referencias/datos-red-contrato.md and the GTFS investigation for how this list was built.
@@ -106,12 +116,15 @@ def capped(errs, n=5):
     return errs[:n] + [f"... and {len(errs) - n} more"]
 
 
-def check_top_level(d):
+RENFE = "Origen de los datos: Renfe Operadora"
+
+
+def check_top_level(d, fuente_ok=RENFE):
     """Rule 1: shape and the fixed fuente string."""
     errs = []
     fuente = d.get("fuente")
-    if fuente != "Origen de los datos: Renfe Operadora":
-        errs.append(f"fuente should be «Origen de los datos: Renfe Operadora», got {fuente!r}")
+    if fuente != fuente_ok:
+        errs.append(f"fuente should be «{fuente_ok}», got {fuente!r}")
     for key in ("actualizado", "estaciones", "trenes", "dias"):
         if key not in d:
             errs.append(f"missing top-level key {key!r}")
@@ -407,8 +420,9 @@ def check_ave_camp_tarragona(d):
     return capped(errs)
 
 
-def lineas_cortas(d, productos=PRODUCTOS, familia=None):
-    """Rule 12: {day: [message, ...]} for each line that runs under half its median number of trains a day."""
+def lineas_cortas(d, productos=PRODUCTOS, familia=None, finde=False):
+    """Rule 12: {day: [message, ...]} for each line that runs under half its median number of trains a day. With finde,
+    the median is that of the Saturdays and Sundays: FGC runs half its trains then, and on holidays (fgc.json)."""
     trenes = d.get("trenes", [])
     dias = d.get("dias", {})
     if not isinstance(dias, dict) or not dias:
@@ -423,8 +437,9 @@ def lineas_cortas(d, productos=PRODUCTOS, familia=None):
                 c[linea(trenes[idx]["p"])] += 1
         por_dia[day] = c
     out = collections.defaultdict(list)
+    base = [day for day in por_dia if iso_date(day).weekday() >= 5] if finde else list(por_dia)
     for ln in lineas:
-        counts = sorted(c[ln] for c in por_dia.values())
+        counts = sorted(por_dia[day][ln] for day in base or por_dia)
         mediana = counts[len(counts) // 2]
         for day in sorted(por_dia):
             n = por_dia[day][ln]
@@ -433,14 +448,15 @@ def lineas_cortas(d, productos=PRODUCTOS, familia=None):
     return dict(sorted(out.items()))
 
 
-def check_dia_incompleto(d, productos=PRODUCTOS, familia=None):
+def check_dia_incompleto(d, productos=PRODUCTOS, familia=None, finde=False):
     """Rule 12: two or more lines short the same day look like a broken feed: nothing is published."""
-    return capped([f"{day}: {'; '.join(m)}" for day, m in lineas_cortas(d, productos, familia).items() if len(m) >= 2], 10)
+    return capped([f"{day}: {'; '.join(m)}" for day, m in lineas_cortas(d, productos, familia, finde).items()
+                   if len(m) >= 2], 10)
 
 
-def avisos_dia_incompleto(d, productos=PRODUCTOS, familia=None):
+def avisos_dia_incompleto(d, productos=PRODUCTOS, familia=None, finde=False):
     """Rule 12: one line short alone is usually works on that line (Àlex, 07-11): published, with a warning."""
-    return [f"{day}: {m[0]}" for day, m in lineas_cortas(d, productos, familia).items() if len(m) == 1]
+    return [f"{day}: {m[0]}" for day, m in lineas_cortas(d, productos, familia, finde).items() if len(m) == 1]
 
 
 RODALIES_DIAS_FIJOS = 2   # rodalies.json must have today and tomorrow; a later day Renfe has not published is a warning
@@ -549,6 +565,28 @@ def run_rodalies(path, towns=PUEBLOS_RODALIES):
     return failures
 
 
+def run_fgc(path, towns=PUEBLOS_FGC):
+    """The rules of rodalies.json for fgc.json: shape, today and tomorrow, FGC trains, Barcelona (Plaça de Catalunya or
+    Plaça Espanya), no duplicates, stations, its towns, size and no day short of two lines or more."""
+    d, load_errs = load(path)
+    if load_errs:
+        return load_errs
+    failures = []
+    for prefix, fn in (
+        ("shape", lambda: check_top_level(d, FUENTE_FGC)),
+        ("dias", lambda: check_dias_rodalies(d)),
+        ("trenes", lambda: check_trenes(d, PRODUCTOS_FGC)),
+        ("barcelona", lambda: check_toca_barcelona(d, {"PC", "PE"})),
+        ("duplicados", lambda: check_duplicados(d)),
+        ("estaciones", lambda: check_estaciones(d, BARCELONA_FGC)),
+        ("cobertura", lambda: check_pueblos(d, towns)),
+        ("tamaño", lambda: check_tamano(path)),
+        ("día incompleto", lambda: check_dia_incompleto(d, PRODUCTOS_FGC, FAMILIA_FGC, finde=True)),
+    ):
+        failures += [f"fgc.json · {prefix}: {e}" for e in fn()]
+    return failures
+
+
 def avisos(lines, fichero="red.json", titulo="Día con pocos trenes",
            forma="día incompleto: {} (published anyway: one line alone, probably works)"):
     """Warnings that do not stop the robot: on stderr and, in GitHub Actions, as an annotation and in the run summary."""
@@ -596,6 +634,17 @@ def main_caducidad(args):
 if __name__ == "__main__":
     if "--caducidad" in sys.argv:
         main_caducidad([a for a in sys.argv[1:] if a != "--caducidad"]); sys.exit(0)
+    if "--fgc" in sys.argv:
+        args = [a for a in sys.argv[1:] if a != "--fgc"]
+        fgc_path = pathlib.Path(args[0]) if args else root / "data/fgc.json"
+        failures = run_fgc(fgc_path)
+        d, _ = load(fgc_path)
+        avisos(avisos_dia_incompleto(d or {}, PRODUCTOS_FGC, FAMILIA_FGC, finde=True), "fgc.json")
+        avisos(avisos_dias_rodalies(d or {}), "fgc.json", "Días sin trenes", "{}")
+        if failures:
+            print("FAIL\n  " + "\n  ".join(failures))
+            sys.exit(1)
+        print("OK · fgc"); sys.exit(0)
     if "--rodalies" in sys.argv:
         args = [a for a in sys.argv[1:] if a != "--rodalies"]
         rod_path = pathlib.Path(args[0]) if args else root / "data/rodalies.json"
