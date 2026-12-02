@@ -4,8 +4,13 @@ import { NET, PATTERNS, SANTS, CAMP, VILAFANT } from './time';
 // Rodalies' line colours; R13 and R15 a shade darker and R17 in ink letters, so every pill reads at 4.5:1 (11-10).
 // The other Rodalies lines (08-11) the same way: R1, R2 and R2 Sud a shade darker, R2 Nord and R4 in ink letters
 export const LINE: Record<string, string> = { R11:'#0064A7', R13:'#DD1B78', R14:'#6A2C91', R15:'#8C6F52', R16:'#B8114E', R17:'#F39700',
-  R1:'#377C9C', R2:'#1E8632', R2N:'#D0DF00', R2S:'#146520', R4:'#F7A30D' };
-const INK: Record<string, string> = { R17:'#2D241C', R2N:'#2D241C', R4:'#2D241C' };
+  R1:'#377C9C', R2:'#1E8632', R2N:'#D0DF00', R2S:'#146520', R4:'#F7A30D',
+  // FGC's own colours (its GTFS, 02-12, A of three: like every other line); S3, S4 and S9 a shade darker, and the light
+  // ones (S1, S2, S8, L8, R5, R6…) in ink letters, so every pill reads at 4.5:1
+  S1:'#EF7900', S2:'#88BB0B', S3:'#4A7D85', S4:'#8F7300', S8:'#49C0DE', S9:'#D1415B', L8:'#E274AA',
+  R5:'#3DBFC3', R50:'#00738A', R53:'#3DBFC3', R6:'#B3B3B3', R60:'#5B5B5B', R63:'#B3B3B3' };
+const INK: Record<string, string> = { R17:'#2D241C', R2N:'#2D241C', R4:'#2D241C',
+  S1:'#2D241C', S2:'#2D241C', S8:'#2D241C', L8:'#2D241C', R5:'#2D241C', R53:'#2D241C', R6:'#2D241C', R63:'#2D241C' };
 // a pill's colours, as CSS variables: --c its colour, --t its letters (the fast trains, AV, and any unknown line in ink)
 export const lineStyle = (l: string): string => `--c:${LINE[l] ?? 'var(--shadow)'};--t:${INK[l] ?? '#FFFFFF'}`;
 
@@ -125,6 +130,10 @@ export const GROUPS: Group[] = [
   group('R2', 'Granollers · Castelldefels · Vilanova', 'R2', 'R2N'),
   group('R2S', 'Garraf · Sitges · Sant Vicenç', 'R2S'),
   group('R4', 'Terrassa · Manresa · Martorell', 'R4'),
+  // FGC (02-12): the Vallès line from Plaça de Catalunya, and the Llobregat-Anoia's two branches from Plaça Espanya
+  group('S1', 'Sant Cugat · Terrassa · Sabadell', 'S1', 'S2'),
+  group('R5', 'Martorell · Montserrat · Manresa', 'R5', 'S4'),
+  group('R6', 'Sant Boi · Martorell · Igualada', 'R6', 'S8'),
 ].filter(g => g.towns.length);
 
 // the order of lines on a pill row: by number (R2 before R13), then R2, R2N, R2S

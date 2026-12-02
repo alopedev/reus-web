@@ -44,7 +44,7 @@ test('the chooser offers the Rodalies towns before their trains arrive, under th
 });
 
 test('Plaça de Catalunya is a Barcelona station, after Sants, Passeig de Gràcia and França, «Catalunya» on the ticket', () => {
-  assert.deepEqual(BCN.map(s => s.short), ['Sants', 'Gràcia', 'França', 'Catalunya']);
+  assert.deepEqual(BCN.slice(0, 4).map(s => s.short), ['Sants', 'Gràcia', 'França', 'Catalunya']);
   assert.equal(BCN[3].id, CATALUNYA);
 });
 

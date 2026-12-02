@@ -64,7 +64,10 @@ export function addPart(part: Part, town?: string): boolean {
 export const BCN: {id: string, name: string, short: string}[] = [{id:SANTS, name:'Sants', short:'Sants'},
   {id:'71802', name:'Passeig de Gràcia', short:'Gràcia'}, {id:'79400', name:'França', short:'França'},
   // Plaça de Catalunya (Àlex, 08-11, B of three): the R1 and the R4 call neither at Passeig de Gràcia nor at França
-  {id:CATALUNYA, name:'Plaça de Catalunya', short:'Catalunya'}];
+  {id:CATALUNYA, name:'Plaça de Catalunya', short:'Catalunya'},
+  // Plaça Espanya (02-12): FGC's trains to Igualada, Manresa, Martorell and Sant Boi leave from there; FGC's Plaça de
+  // Catalunya is Rodalies' own station (withFgc in split.ts)
+  {id:'PE', name:'Plaça Espanya', short:'Espanya'}];
 export const bcnName = (id: string): string => BCN.find(s => s.id === id)?.name ?? 'Sants';
 export const bcnShort = (id: string): string => BCN.find(s => s.id === id)?.short ?? 'Sants';
 // the fast trains (line AV: AVE, Avant, Alvia, Euromed, Intercity; Àlex, 08-11) are direct trains like any other where
