@@ -74,3 +74,14 @@ test('another town, station or the ruler while another date is looked at: still 
   assert.equal(choose(onSunday, { kind: 'station', id: '79400' }, NOW).day, '2026-10-04');
   assert.equal(choose(onSunday, { kind: 'ruler', minute: 663, ave: false }, NOW).day, '2026-10-04');
 });
+
+test('a town no train joins to the station chosen takes the first Barcelona station that has one (02-12)', () => {
+  const MATARO = '79500', IGUALADA = 'IG', SANT_CUGAT = 'SC', FRANCA = '79400', GIRONA = '79300';
+  assert.equal(choose(HOME, { kind: 'town', id: IGUALADA }, NOW).station, 'PE');
+  assert.equal(choose(HOME, { kind: 'town', id: SANT_CUGAT }, NOW).station, '78805');
+  assert.equal(choose(HOME, { kind: 'town', id: MATARO }, NOW).station, SANTS, 'Sants has the R1: it stays');
+  assert.equal(choose({ ...HOME, station: FRANCA }, { kind: 'town', id: TARRAGONA }, NOW).station, FRANCA);
+  assert.equal(choose({ ...HOME, station: 'PE' }, { kind: 'town', id: GIRONA }, NOW).station, SANTS);
+  // choosing the station itself is never undone: the board says where the trains leave from
+  assert.equal(choose({ ...HOME, town: IGUALADA, station: 'PE' }, { kind: 'station', id: SANTS }, NOW).station, SANTS);
+});

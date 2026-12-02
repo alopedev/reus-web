@@ -1,4 +1,4 @@
-import { NET, PATTERNS, SANTS, CAMP, VILAFANT } from './time';
+import { NET, PATTERNS, BCN, SANTS, CAMP, VILAFANT } from './time';
 
 // each line's colour, as Renfe paints it (shared by the board and the chooser)
 // Rodalies' line colours; R13 and R15 a shade darker and R17 in ink letters, so every pill reads at 4.5:1 (11-10).
@@ -142,6 +142,11 @@ const byNumber = (a: string, b: string) => parseInt(a.slice(1)) - parseInt(b.sli
 // the fast trains (AV) are said apart, with the town's other station
 export const stationLines = (station: string, town: string): string[] => [...new Set(SHAPES.filter(t => t.p in LINE
   && t.s.some(x => x[0] === station) && t.s.some(x => x[0] === town)).map(t => t.p))].sort(byNumber);
+
+// the Barcelona stations with a direct train to or from a town, any line, in the ticket's order (choose.ts: a town
+// none of whose trains call at the station chosen takes the first of these; 02-12, with FGC's Plaça Espanya)
+export const servedFrom = (town: string): string[] => BCN.map(b => b.id).filter(id =>
+  SHAPES.some(t => t.s.some(x => x[0] === id) && t.s.some(x => x[0] === town)));
 
 // every town the chooser offers, once, for the search: its lines in number order (R13 before R17) and its comarca
 export const TOWNS: Place[] = [...new Map(GROUPS.flatMap(g => g.towns).map(t => [t.id, t])).values()].map(t => ({
