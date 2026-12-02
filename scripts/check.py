@@ -2988,6 +2988,9 @@ KNOWN_ORDER = {
     "R2": {"main": ["79100", "79101"], "ramal": None},                              # Granollers Centre, Cardedeu (and, after that side, Castelldefels, Sitges)
     "R2S": {"main": ["71705", "71701", "71601"], "ramal": None},                    # Castelldefels, Sitges, Calafell
     "R4": {"main": ["78704", "78710", "78600"], "ramal": None},                     # Sabadell Centre, Terrassa Est, Manresa (the side with more towns first)
+    "S1": {"main": ["SC", "RB", "TR", "NA"], "ramal": ["UN", "SQ", "PJ"]},          # FGC: Sant Cugat, Rubí, Terrassa Rambla, Nacions Unides · S2: UAB, Sant Quirze, Sabadell Plaça Major
+    "R5": {"main": ["BO", "ME", "OL", "MO", "MA"], "ramal": None},                  # FGC: Sant Boi, Martorell Enllaç, Olesa, Monistrol, Manresa-Alta
+    "R6": {"main": ["BO", "ME", "PI", "IG"], "ramal": None},                        # FGC: Sant Boi, Martorell Enllaç, Piera, Igualada
 }
 
 def _stops(net, day, frm, to, dep):
