@@ -75,6 +75,9 @@ export const bcnShort = (id: string): string => BCN.find(s => s.id === id)?.shor
 // to the regional: Camp de Tarragona for Baix Camp and Tarragonès (about 35 min instead of 1 h 40 min), Figueres-
 // Vilafant, 2 km from the R11's, for Figueres. `altOf` names that station, null for every other town
 export const FAST = 'AV';
+// FGC's lines (data/fgc.json, 02-12): no Renfe link to buy them, and no notices read yet
+const FGC_LINES = new Set(['S1', 'S2', 'S3', 'S4', 'S8', 'S9', 'L8', 'R5', 'R50', 'R53', 'R6', 'R60', 'R63']);
+export const isFgc = (line: string): boolean => FGC_LINES.has(line);
 const ALT_COMARCAS = new Set(['Baix Camp', 'Tarragonès']);
 const FIGUERES = '79309';
 export const altOf = (town: string): string | null =>

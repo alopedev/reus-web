@@ -1,6 +1,6 @@
 import type { ViewState } from './state';
 import type { Trip } from './detail';
-import { addDays, hhmm, dur, dayData, lastDay, NET, BCN, bcnName, FAST, altOf, stopsBetween, stopName, busLeg, type Train, type Bus } from './time';
+import { addDays, hhmm, dur, dayData, lastDay, NET, BCN, bcnName, FAST, isFgc, altOf, stopsBetween, stopName, busLeg, type Train, type Bus } from './time';
 import { buyUrl } from './buy';
 import { remindUrl } from './calendar';
 import { homeText } from './home';
@@ -128,7 +128,8 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
   // are counted in a phone's sheet and drawn on a desktop's board
   const ends = isAve ? (ida ? [v.station, alt] : [alt, v.station]) : ida ? [v.station, v.town] : [v.town, v.station];
   // Renfe opens the day's list, not the train: a cancelled or departed one has nothing to buy (12-10, option A)
-  const buy = cancelled || (!tomorrow && leaves < now.min) ? '' : buyUrl(ends[0], ends[1], day, a[0], a[1]);
+  // and FGC's trains are not Renfe's to sell (02-12)
+  const buy = isFgc(a[3]) || cancelled || (!tomorrow && leaves < now.min) ? '' : buyUrl(ends[0], ends[1], day, a[0], a[1]);
   const stops = stopsBetween(day, a[2], ends[0], ends[1]), bus = isAve ? null : busLeg(day, a[2], ends[0], ends[1]);
   const there = isAve ? altName : townName, fast = a[3] === FAST;
   // «Recorda» (04-11, option A): into the visitor's calendar with an alarm 15 min before, at the time it now leaves;
@@ -141,7 +142,7 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
     when: tomorrow ? cap(word) : cancelled ? 'Cancel·lat' : leaves < now.min ? 'Ja ha sortit' : leaves === now.min ? 'Surt ara' : `Surt en ${dur(leaves-now.min)}`, length: dur(a[1]-a[0]),
     stops: stops?.length ?? null, buy, remind,
     ave: isAve ? (ida ? `Aquest tren no arriba ${atPlace(townName)}: baixa ${atPlace(altName)}.` : `Aquest tren no surt ${ofPlace(townName)}: surt ${ofPlace(altName)}.`) : '',
-    home: homeText(a[3], ida ? bcn : there, hhmm(a[0]), ida ? there : bcn, hhmm(late ? late.arr : a[1]), tomorrow ? word : ''), news: lineNews(avisos, a[3], fast), where,
+    home: homeText(a[3], ida ? bcn : there, hhmm(a[0]), ida ? there : bcn, hhmm(late ? late.arr : a[1]), tomorrow ? word : ''), news: lineNews(avisos, a[3], fast || isFgc(a[3])), where,
     bus: bus && { first: bus.first, stop: bus.stop, words: bus.first
       ? `En autobús fins ${atPlace(NET.estaciones[bus.stop]?.nombre ?? bus.stop)} (arriba a les ${hhmm(bus.arrives)}). Allà, el tren de les ${hhmm(bus.leaves)}.`
       : `En tren fins ${atPlace(NET.estaciones[bus.stop]?.nombre ?? bus.stop)} (arriba a les ${hhmm(bus.arrives)}). Allà, l’autobús de les ${hhmm(bus.leaves)}.` },
@@ -155,7 +156,7 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
     light: tomorrow ? a[0] : start, day,
     // the ruler has one mark: the knob always stands on the train shown (every tick is a train, the fast ones like the rest)
     ruler: seen.map(({t, ave:w}) => ({dep: t[0], ave: w, on: (picked || !tomorrow) && w === isAve && t[0] === a[0]})), tomorrow: picked,
-    ave: isAve, rows, buy, remind, stops, trip, where, bus, lines: [...new Set(rows.filter(r => r.line !== FAST).map(r => r.line))] };
+    ave: isAve, rows, buy, remind, stops, trip, where, bus, lines: [...new Set(rows.filter(r => r.line !== FAST && !isFgc(r.line)).map(r => r.line))] };
 }
 
 // the day sheet pressed, «avui» or «dia»: the day of the train shown (Àlex 19-10), so that at night, with tomorrow's

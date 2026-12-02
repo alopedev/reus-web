@@ -39,7 +39,7 @@ test('its row is a plain row with the «AV» pill, no other station, and no noti
   assert.equal(text(board(s, true, false)[0]).startsWith('AV 06:40'), true);
   assert.doesNotMatch(board(s, true, false)[0], /fins a/);
   assert.equal(s.trip.ave, '');
-  assert.equal(s.trip.news.kind, 'ave');                 // Renfe gives no notices for the fast trains
+  assert.equal(s.trip.news.kind, 'none');                // Renfe gives no notices for the fast trains
   assert.equal(s.lines.includes('AV'), false);           // and the stamp only reads the regional lines
   assert.match(s.remind, /l=AV/);
 });

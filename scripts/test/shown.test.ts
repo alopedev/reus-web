@@ -39,7 +39,7 @@ test('Reus → Sants at night: today’s last AVE first, then tomorrow’s first
   assert.equal(s.ave, true);
   assert.equal(s.say, 'Pròxim tren: 22:17, AV de Camp de Tarragona a Barcelona Sants; arriba a les 22:59.');
   assert.equal(s.trip.ave, 'Aquest tren no surt de Reus: surt de Camp de Tarragona.');
-  assert.equal(s.trip.news.kind, 'ave');
+  assert.deepEqual(s.trip.news, { kind: 'none', line: 'AV' });
   // the AVE has no notices: only the regional's line goes to the stamp
   assert.deepEqual(s.lines, ['R15']);
   assert.equal(s.day, '2026-10-01');
