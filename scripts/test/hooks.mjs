@@ -7,6 +7,8 @@ const red = pathToFileURL(process.env.RED ?? 'scripts/baseline/red.json').href;
 // the Rodalies index (virtual:rodalies, written by vite.config.js in the build) is the frozen timetable's, split here
 // with the site's own split.ts; each town's file is named by its stop_id
 const rodalies = pathToFileURL(process.env.RODALIES ?? 'scripts/baseline/rodalies.json').href;
+// and FGC's (scripts/baseline/fgc.json, or FGC) joined to it first, as the build does
+const fgc = pathToFileURL(process.env.FGC ?? 'scripts/baseline/fgc.json').href;
 const split = pathToFileURL('src/split.ts').href;
 const VIRTUAL = 'capacasa:rodalies';
 
@@ -20,8 +22,9 @@ registerHooks({
   load(url, context, next) {
     if(url !== VIRTUAL) return next(url, context);
     return { format: 'module', shortCircuit: true, source: `import rod from ${JSON.stringify(rodalies)} with { type: 'json' };
-import { split } from ${JSON.stringify(split)};
-const { index, towns } = split(rod);
+import fgc from ${JSON.stringify(fgc)} with { type: 'json' };
+import { split, withFgc } from ${JSON.stringify(split)};
+const { index, towns } = split(withFgc(rod, fgc));
 export default { ...index, f: Object.fromEntries(Object.keys(towns).map(id => [id, id + '.json'])) };` };
   },
 });

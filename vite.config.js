@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { split } from './src/split.ts';
+import { split, withFgc } from './src/split.ts';
 
 // the site's source lives in src/; the build goes to dist/, where check.py serves it from.
 // RED swaps the network timetable for another file: check.py's parity build uses a frozen one
@@ -19,10 +19,13 @@ const red = process.env.RED;
 // it keeps its name, and the browser its copy, while its trains do not change. RODALIES swaps the timetable as RED
 // does (the parity build uses the frozen scripts/baseline/rodalies.json)
 const rodaliesPath = fileURLToPath(new URL(process.env.RODALIES ?? 'data/rodalies.json', import.meta.url));
+// FGC's trains (data/fgc.json, Àlex 01-12) are joined to them first (withFgc): an FGC town is one more town with its
+// file. FGC swaps it like RODALIES (the parity build uses the frozen scripts/baseline/fgc.json)
+const fgcPath = fileURLToPath(new URL(process.env.FGC ?? 'data/fgc.json', import.meta.url));
 let cut = null;
 function rodaliesCut(){
   if(cut) return cut;
-  const { index, towns } = split(JSON.parse(readFileSync(rodaliesPath, 'utf8')));
+  const { index, towns } = split(withFgc(JSON.parse(readFileSync(rodaliesPath, 'utf8')), JSON.parse(readFileSync(fgcPath, 'utf8'))));
   const files = {}, sources = {};
   for(const [id, part] of Object.entries(towns)){
     const source = JSON.stringify(part), name = `rodalies-${id}-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.json`;
@@ -35,7 +38,7 @@ const rodalies = {
   resolveId(id){ return id === 'virtual:rodalies' ? '\0virtual:rodalies' : null; },
   load(id){
     if(id !== '\0virtual:rodalies') return null;
-    this.addWatchFile?.(rodaliesPath);
+    this.addWatchFile?.(rodaliesPath); this.addWatchFile?.(fgcPath);
     const { index, files } = rodaliesCut();
     return `export default ${JSON.stringify({ ...index, f: files })};`;
   },

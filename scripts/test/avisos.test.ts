@@ -33,7 +33,7 @@ test('an answer: a notice on one line, normal on another, unknown on a line it d
   assert.deepEqual(notices(avisos, ['R15', 'R13', 'R14']), [{ line: 'R15', text: AVIS.R15.text }]);
   assert.equal(lineNews(avisos, 'R13', false).kind, 'normal');
   assert.equal(lineNews(avisos, 'R14', false).kind, 'error');
-  assert.equal(lineNews(avisos, 'R15', true).kind, 'ave');      // the AVE has no notices, whatever its line says
+  assert.equal(lineNews(avisos, 'R15', true).kind, 'none');     // a line with none to read (AV, FGC), whatever the answer says
   assert.equal(avisos.read(), answer(-1, {}).llegit);
 });
 

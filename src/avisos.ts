@@ -44,8 +44,9 @@ export function createAvisos(onChange: () => void, o: Omit<Partial<LiveOptions<A
 export type Avisos = ReturnType<typeof createAvisos>;
 
 // what the train's sheet says of its line: a fast train (AV) has no notices; before the first answer, it is being asked
-export function lineNews(avisos: Pick<Avisos, 'line' | 'read'>, line: string, isAve: boolean): LineNews {
-  if(isAve) return { kind: 'ave' };
+// a line with no notices to read (the fast trains, AV, and FGC's for now: `unread`) says so
+export function lineNews(avisos: Pick<Avisos, 'line' | 'read'>, line: string, unread: boolean): LineNews {
+  if(unread) return { kind: 'none', line };
   const n = avisos.line(line), read = avisos.read();
   if(!n) return { kind: 'pending', line };
   if(n.estat === 'avis' && read) return { kind: 'avis', line, text: n.text, read };

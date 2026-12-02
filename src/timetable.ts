@@ -273,7 +273,8 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   document.addEventListener('visibilitychange', () => { if(!document.hidden) render(); });
   setTimeout(tick, Math.max(1000, 60050 - Date.now() % 60000));
   // Renfe's licence asks for its exact words, in Spanish (data.renfe.com/legal); the rest is ours. The live delays
-  // (Renfe's real-time feed) and the weather (Open-Meteo) are CC BY 4.0
-  byId('fuente').textContent = `${source.fuente}. Horaris ${dateSpan(firstDay(), lastDay())}. Retards en directe: Renfe, CC BY 4.0. Temps: Open-Meteo, CC BY 4.0.`;
+  // (Renfe's real-time feed) and the weather (Open-Meteo) are CC BY 4.0, and since 02-12 FGC's timetable, whose licence
+  // asks for its full name
+  byId('fuente').textContent = `${source.fuente}. Horaris ${dateSpan(firstDay(), lastDay())}. FGC: Ferrocarrils de la Generalitat de Catalunya. Retards: Renfe. Temps: Open-Meteo. Aquests tres, CC BY 4.0.`;
   return { render };
 }

@@ -1,5 +1,6 @@
 import type { ViewState } from './state';
 import { dayAt } from './shown';
+import { servedFrom } from './towns';
 
 // what the visitor chooses on the hero, each control as one choice: the platform clock and «avui» (now), a day of «dia»'s calendar, a trip
 // of the board (on its own day), the ruler and its keys (on the day looked at), another town or station, the arrows.
@@ -22,9 +23,11 @@ export function choose(v: ViewState, c: Choice, now: { date: string, min: number
     case 'day': return { ...v, useNow: false, ...dayAt(now, v, c.day) };
     case 'trip': return { ...v, useNow: false, minute: c.minute, ave: c.ave, day: c.day };
     case 'ruler': return { ...v, useNow: false, minute: c.minute, ave: c.ave, day: onTomorrow(v, now.date) ? v.day : null };
-    // a new town or station starts again from now, on the day looked at
+    // a new town or station starts again from now, on the day looked at. A town with no train from the station chosen
+    // takes the first station that has one (02-12: Igualada from Sants goes to Plaça Espanya); a station chosen stays
     case 'town': case 'station': {
-      const w = c.kind === 'town' ? { ...v, town: c.id } : { ...v, station: c.id };
+      const at = c.kind === 'town' ? servedFrom(c.id) : [];
+      const w = c.kind === 'town' ? { ...v, town: c.id, station: at.length && !at.includes(v.station) ? at[0] : v.station } : { ...v, station: c.id };
       return onTomorrow(v, now.date) ? { ...w, useNow: false, ...dayAt(now, w, v.day!) } : { ...w, useNow: true, ave: false };
     }
     case 'swap': return { ...v, dir: v.dir === 'casa' ? 'bcn' : 'casa' };

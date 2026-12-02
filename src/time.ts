@@ -64,7 +64,10 @@ export function addPart(part: Part, town?: string): boolean {
 export const BCN: {id: string, name: string, short: string}[] = [{id:SANTS, name:'Sants', short:'Sants'},
   {id:'71802', name:'Passeig de Gràcia', short:'Gràcia'}, {id:'79400', name:'França', short:'França'},
   // Plaça de Catalunya (Àlex, 08-11, B of three): the R1 and the R4 call neither at Passeig de Gràcia nor at França
-  {id:CATALUNYA, name:'Plaça de Catalunya', short:'Catalunya'}];
+  {id:CATALUNYA, name:'Plaça de Catalunya', short:'Catalunya'},
+  // Plaça Espanya (02-12): FGC's trains to Igualada, Manresa, Martorell and Sant Boi leave from there; FGC's Plaça de
+  // Catalunya is Rodalies' own station (withFgc in split.ts)
+  {id:'PE', name:'Plaça Espanya', short:'Espanya'}];
 export const bcnName = (id: string): string => BCN.find(s => s.id === id)?.name ?? 'Sants';
 export const bcnShort = (id: string): string => BCN.find(s => s.id === id)?.short ?? 'Sants';
 // the fast trains (line AV: AVE, Avant, Alvia, Euromed, Intercity; Àlex, 08-11) are direct trains like any other where
@@ -72,6 +75,9 @@ export const bcnShort = (id: string): string => BCN.find(s => s.id === id)?.shor
 // to the regional: Camp de Tarragona for Baix Camp and Tarragonès (about 35 min instead of 1 h 40 min), Figueres-
 // Vilafant, 2 km from the R11's, for Figueres. `altOf` names that station, null for every other town
 export const FAST = 'AV';
+// FGC's lines (data/fgc.json, 02-12): no Renfe link to buy them, and no notices read yet
+const FGC_LINES = new Set(['S1', 'S2', 'S3', 'S4', 'S8', 'S9', 'L8', 'R5', 'R50', 'R53', 'R6', 'R60', 'R63']);
+export const isFgc = (line: string): boolean => FGC_LINES.has(line);
 const ALT_COMARCAS = new Set(['Baix Camp', 'Tarragonès']);
 const FIGUERES = '79309';
 export const altOf = (town: string): string | null =>

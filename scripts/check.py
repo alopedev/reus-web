@@ -1671,8 +1671,9 @@ async def check_red(browser):
     # the days the frozen timetable covers (28-09 to 11-10), in one span since 11-10
     if "Horaris del 28 de setembre a l’11 d’octubre del 2026." not in text: errs.append(f"the back of the ticket does not give the days the timetable covers (it reads «{text[-160:]}»)")
     # the live delays show since the PR #45 (11-10): the back says so, and credits both CC BY 4.0 sources
-    if "retards no surten" in text or "retard en directe dels regionals" not in text: errs.append(f"the back of the ticket does not say the regionals' live delay shows («{text[:120]}»)")
-    for credit in ("Retards en directe: Renfe, CC BY 4.0.", "Temps: Open-Meteo, CC BY 4.0."):
+    # since FGC (02-12), its timetable too: Renfe's trains have the live delay, FGC's not
+    if "retards no surten" in text or "retard en directe dels trens de Renfe" not in text: errs.append(f"the back of the ticket does not say Renfe's live delay shows («{text[:120]}»)")
+    for credit in ("FGC: Ferrocarrils de la Generalitat de Catalunya.", "Retards: Renfe.", "Temps: Open-Meteo.", "Aquests tres, CC BY 4.0."):
         if credit not in text: errs.append(f"the back of the ticket does not credit «{credit}»")
     return errs
 
@@ -2909,6 +2910,15 @@ def _town_net():
     if _TOWN_NET is None:
         import json
         net, rod = _net(), json.loads((root / "scripts/baseline/rodalies.json").read_text())
+        # and FGC's (02-12), its Plaça de Catalunya (PC) being Rodalies' own, as withFgc does in the build
+        fgc = json.loads((root / "scripts/baseline/fgc.json").read_text())
+        same = lambda sid: CATALUNYA_ID if sid == "PC" else sid
+        both = dict(rod["estaciones"])
+        for k, v in fgc["estaciones"].items():
+            was = both.get(same(k))
+            both[same(k)] = {**was, "lineas": sorted(set(was.get("lineas", [])) | set(v.get("lineas", [])))} if was else v
+        rod = {"estaciones": both,
+               "trenes": rod["trenes"] + [{**t, "s": [[same(x[0]), x[1], x[2]] for x in t["s"]]} for t in fgc["trenes"]]}
         for sid, info in rod["estaciones"].items():
             was = net["estaciones"].get(sid)
             if was: was["lineas"] = sorted(set(was.get("lineas", [])) | set(info.get("lineas", []))); was["barcelona"] = was.get("barcelona") or info.get("barcelona")
@@ -2955,6 +2965,10 @@ GROUPS = {
     "R2": ("Granollers · Castelldefels · Vilanova", "R2", "R2N"),
     "R2S": ("Garraf · Sitges · Sant Vicenç", "R2S", None),
     "R4": ("Terrassa · Manresa · Martorell", "R4", None),
+    # FGC (02-12)
+    "S1": ("Sant Cugat · Terrassa · Sabadell", "S1", "S2"),
+    "R5": ("Martorell · Montserrat · Manresa", "R5", "S4"),
+    "R6": ("Sant Boi · Martorell · Igualada", "R6", "S8"),
 }
 
 def group_towns(net, group):
@@ -2974,6 +2988,9 @@ KNOWN_ORDER = {
     "R2": {"main": ["79100", "79101"], "ramal": None},                              # Granollers Centre, Cardedeu (and, after that side, Castelldefels, Sitges)
     "R2S": {"main": ["71705", "71701", "71601"], "ramal": None},                    # Castelldefels, Sitges, Calafell
     "R4": {"main": ["78704", "78710", "78600"], "ramal": None},                     # Sabadell Centre, Terrassa Est, Manresa (the side with more towns first)
+    "S1": {"main": ["SC", "RB", "TR", "NA"], "ramal": ["UN", "SQ", "PJ"]},          # FGC: Sant Cugat, Rubí, Terrassa Rambla, Nacions Unides · S2: UAB, Sant Quirze, Sabadell Plaça Major
+    "R5": {"main": ["BO", "ME", "OL", "MO", "MA"], "ramal": None},                  # FGC: Sant Boi, Martorell Enllaç, Olesa, Monistrol, Manresa-Alta
+    "R6": {"main": ["BO", "ME", "PI", "IG"], "ramal": None},                        # FGC: Sant Boi, Martorell Enllaç, Piera, Igualada
 }
 
 def _stops(net, day, frm, to, dep):
@@ -4011,7 +4028,7 @@ async def check_phone_board(browser):
 
 # --- 3.5 · the Barcelona station ------------------------------------------------------------------------------
 PDG_ID, FRANCA_ID, CATALUNYA_ID = "71802", "79400", "78805"
-STATIONS = [SANTS_ID, PDG_ID, FRANCA_ID, CATALUNYA_ID]
+STATIONS = [SANTS_ID, PDG_ID, FRANCA_ID, CATALUNYA_ID, "PE"]   # Plaça Espanya, FGC's (02-12)
 ROUTE = "[...(document.querySelector('.tk .route')?.children ?? [])].map(b => b.matches('.swap') ? '→' : b.textContent.trim()).join(' ')"
 
 async def choose_station(page, station, timeout=CLICK_MS):
@@ -4054,7 +4071,7 @@ async def check_station(browser):
         if got["rows"][0]["current"] != "true" or not got["rows"][0]["focused"]: errs.append("Sants is not marked as the current station and focused")
         # each station says which lines go to the town (08-11): to Reus, the R14 and the R15 everywhere but Plaça de
         # Catalunya, and the fast trains to Camp de Tarragona from Sants only
-        want = ["L’R14, l’R15 i l’AV", "L’R14 i l’R15", "L’R14 i l’R15", "Cap tren directe"]
+        want = ["L’R14, l’R15 i l’AV", "L’R14 i l’R15", "L’R14 i l’R15", "Cap tren directe", "Cap tren directe"]
         said = [r["d"] for r in got["rows"]]
         if said != want: errs.append(f"the station sheet says {said} under its stations, expected {want}")
     await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
@@ -4075,9 +4092,13 @@ async def check_station(browser):
     if h3 != "A quina estació arribes?": errs.append(f"coming back, the station sheet asks «{h3}»")
     await page.keyboard.press("Escape")
     await page.close()
-    # França has no R11: to Girona the board is empty and says where the train does leave from
+    # França has no R11. Girona chosen from França takes Sants (02-12: a town with no train from the station chosen takes
+    # the first that has one); França chosen to Girona stays, and the board is empty and says where the train leaves from
     page = await hero_page(browser)
     e = await choose_station(page, FRANCA_ID) or await choose_town(page, "R11", GIRONA_TOWN)
+    if e: await page.close(); return errs + e
+    if await page.evaluate(ROUTE) != "Sants → Girona": errs.append(f"Girona chosen from França: the route reads «{await page.evaluate(ROUTE)}», expected «Sants → Girona»")
+    e = await choose_station(page, FRANCA_ID)
     if e: await page.close(); return errs + e
     await page.wait_for_timeout(300)
     b = await page.evaluate(BOARD); lbl = await page.evaluate("document.getElementById('lbl').textContent.trim()")
