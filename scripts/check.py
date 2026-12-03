@@ -1671,9 +1671,9 @@ async def check_red(browser):
     # the days the frozen timetable covers (28-09 to 11-10), in one span since 11-10
     if "Horaris del 28 de setembre a l’11 d’octubre del 2026." not in text: errs.append(f"the back of the ticket does not give the days the timetable covers (it reads «{text[-160:]}»)")
     # the live delays show since the PR #45 (11-10): the back says so, and credits both CC BY 4.0 sources
-    # since FGC (02-12), its timetable too: Renfe's trains have the live delay, FGC's not
-    if "retards no surten" in text or "retard en directe dels trens de Renfe" not in text: errs.append(f"the back of the ticket does not say Renfe's live delay shows («{text[:120]}»)")
-    for credit in ("FGC: Ferrocarrils de la Generalitat de Catalunya.", "Retards: Renfe.", "Temps: Open-Meteo.", "Aquests tres, CC BY 4.0."):
+    # since FGC (02-12), its timetable too; since 03-12, FGC's live delay as well
+    if "retards no surten" in text or "amb el retard en directe de Renfe i FGC" not in text: errs.append(f"the back of the ticket does not say the live delay of Renfe and FGC shows («{text[:120]}»)")
+    for credit in ("FGC: Ferrocarrils de la Generalitat de Catalunya.", "Retards: Renfe i FGC.", "Temps: Open-Meteo.", "Aquests tres, CC BY 4.0."):
         if credit not in text: errs.append(f"the back of the ticket does not credit «{credit}»")
     return errs
 

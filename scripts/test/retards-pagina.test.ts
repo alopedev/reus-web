@@ -138,3 +138,37 @@ test('the long-distance feed failed, or an answer from before the AVE was read: 
     assert.deepEqual(retards.train('17505'), TRENS['17505']);
   }
 });
+
+// FGC (03-12): the function says where an FGC train goes next and when it leaves it; the page, which has the
+// timetable, works out how late it runs there. Its Plaça de Catalunya is Rodalies' own station in the page (78805)
+const S1 = { n: '6c4b|6a2d', p: 'S1', s: [['78805', 470, 470], ['SC', 485, 486], ['FN', 495, 496], ['TR', 499, 499]] as [string, number, number][] };
+function fgc(fgcAnswer: unknown){
+  const t = { now: T0, next: null as unknown };
+  const retards = createRetards(() => {}, { ask: async () => t.next, clock: () => t.now, wait: () => () => {}, hidden: () => false, trenes: [S1] });
+  t.next = { ...answer(-20, TRENS), fgc: fgcAnswer };
+  return { retards, follow: async () => { retards.follow(); await new Promise(r => setTimeout(r, 0)); } };
+}
+
+test('an FGC train: how late it leaves its next stop, by the timetable, under its trip_id', async () => {
+  const { retards, follow } = fgc({ '6c4b|6a2d': { estat: 'circula', parada: 'FN', hora: 502.4 } });
+  await follow();
+  assert.deepEqual(retards.train('6c4b|6a2d'), { estat: 'circula', retard: 6, parada: 'FN' });
+});
+
+test('an FGC train at Plaça de Catalunya, early, cancelled or not in the feed', async () => {
+  for(const [said, known] of [[{ estat: 'circula', parada: 'PC', hora: 469.6 }, { estat: 'circula', retard: 0, parada: '78805' }],
+    [{ estat: 'cancelat' }, { estat: 'cancelat' }], [undefined, { estat: 'sense' }]]){
+    const { retards, follow } = fgc(said ? { '6c4b|6a2d': said } : {});
+    await follow();
+    assert.deepEqual(retards.train('6c4b|6a2d'), known, JSON.stringify(said));
+  }
+});
+
+test('FGC\'s feed could not be read, or an answer from before FGC: its trains unknown, never on time', async () => {
+  for(const said of [null, undefined]){
+    const { retards, follow } = fgc(said);
+    await follow();
+    assert.deepEqual(retards.train('6c4b|6a2d'), { estat: 'error' });
+    assert.deepEqual(retards.train('17505'), TRENS['17505']);
+  }
+});

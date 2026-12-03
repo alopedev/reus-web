@@ -2,7 +2,7 @@
 // test's own. `npm test`, no network
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import retards, { read, readAve } from '../../api/retards.ts';
+import retards, { read, readAve, readFgc } from '../../api/retards.ts';
 import avisos from '../../api/avisos.ts';
 
 const NOW = Date.parse('2026-10-10T15:40:00Z'), S = (t: number) => String(Math.round(t / 1000));
@@ -94,7 +94,7 @@ test('Renfe cutting a connection once is asked again: the page still gets its de
 test('Renfe down: still a 502, after asking twice and no more', async () => {
   const { res, asked } = await invoke(retards, () => new TypeError('fetch failed'));
   assert.equal(res.status, 502);
-  assert.deepEqual([...asked.values()], [2, 2, 2]);
+  assert.deepEqual([...asked].filter(([url]) => url.includes('renfe')).map(([, n]) => n), [2, 2, 2]);
 });
 
 // while Renfe or the Generalitat fail, the CDN goes on giving its last good answer for a while instead of the error;
@@ -164,4 +164,57 @@ test('the long-distance feed down: the regionals still answered, the AVE unknown
   const a = (await res.json()) as { trens: Record<string, unknown>, ave: unknown };
   assert.equal(a.trens['17505'] !== undefined, true);
   assert.equal(a.ave, null);
+});
+
+// FGC (03-12): its trip updates come as protocol buffers (FGC's open data portal, CC BY 4.0) and carry no delay, only
+// the time each next stop is expected, by FGC's own trip_id, the one data/fgc.json keeps as `n`. A tiny encoder of
+// the test's own writes such a feed
+const varint = (n: number): number[] => { const b: number[] = []; do { let c = n % 128; n = Math.floor(n / 128); if(n) c |= 128; b.push(c); } while(n); return b; };
+const field = (f: number, v: number | string | number[]): number[] => typeof v === 'number' ? [...varint(f * 8), ...varint(v)]
+  : (b => [...varint(f * 8 + 2), ...varint(b.length), ...b])(typeof v === 'string' ? [...new TextEncoder().encode(v)] : v);
+// a stop the train is expected at `at` (Madrid, «2026-12-03T08:13:30») and leaves 30 s later; its platform after the station («FN1»)
+const madrid = (at: string) => Date.parse(at + '+01:00') / 1000;
+const stu = (stop: string, at: string) => field(2, [...field(2, [...field(2, madrid(at))]), ...field(3, [...field(2, madrid(at) + 30)]), ...field(4, stop)]);
+const fgcTrip = (id: string, date: string, stops: number[][], cancelled = false) => field(2, [...field(1, `S|${date}|${id}`),
+  ...field(3, [...field(1, [...field(1, id), ...field(3, date), ...(cancelled ? field(4, 3) : [])]), ...stops.flat()])]);
+const fgcFeed = (trips: number[][], at = madrid('2026-12-03T08:12:00')) => new Uint8Array([...field(1, [...field(1, '1.0'), ...field(3, at)]), ...trips.flat()]);
+
+test('an FGC train: where it is going next and when, in minutes of its day, by its trip_id; today\'s only', () => {
+  const feed = fgcFeed([fgcTrip('6c4b|6a2d', '20261203', [stu('FN1', '2026-12-03T08:13:30'), stu('TR1', '2026-12-03T08:17:30')]),
+    fgcTrip('6c4b|0000', '20261202', [stu('FN1', '2026-12-03T08:13:30')]),
+    fgcTrip('625c|6020', '20261203', [stu('PE1', '2026-12-04T00:30:00')])]);
+  const a = readFgc(feed, '2026-12-03');
+  assert.deepEqual(a.trens, { '6c4b|6a2d': { estat: 'circula', parada: 'FN', hora: 494 }, '625c|6020': { estat: 'circula', parada: 'PE', hora: 1470.5 } });
+  assert.equal(a.llegit, '2026-12-03T07:12:00.000Z');
+});
+
+test('a cancelled FGC train is cancelled', () => {
+  assert.deepEqual(readFgc(fgcFeed([fgcTrip('6c4b|6a2d', '20261203', [], true)]), '2026-12-03').trens, { '6c4b|6a2d': { estat: 'cancelat' } });
+});
+
+test('the function answers FGC beside Renfe; FGC down or its feed old, FGC unknown and Renfe still answered', async () => {
+  const [trips, vehicles] = feeds([update('5181S30503R15', 1500)], [vehicle('5181S30503R15', 'R15-17505')]);
+  const pb = (b: Uint8Array) => new Response(b, { headers: { 'Content-Type': 'application/octet-stream' } });
+  const today = madridToday.replaceAll('-', '');
+  const up = await invoke(retards, url => url.includes('fgc.cat') ? pb(fgcFeed([fgcTrip('6c4b|6a2d', today, [stu('FN1', madridToday + 'T08:13:30')])], Math.floor(Date.now() / 1000)))
+    : url.includes('_LD') ? json(ld([])) : json(url.includes('vehicle') ? vehicles : trips));
+  assert.deepEqual(((await up.res.json()) as { fgc: unknown }).fgc, { '6c4b|6a2d': { estat: 'circula', parada: 'FN', hora: 494 } });
+  const down = await invoke(retards, url => url.includes('fgc.cat') ? new TypeError('fetch failed')
+    : url.includes('_LD') ? json(ld([])) : json(url.includes('vehicle') ? vehicles : trips));
+  assert.equal(down.res.status, 200);
+  const a = (await down.res.json()) as { trens: Record<string, unknown>, fgc: unknown };
+  assert.equal(a.trens['17505'] !== undefined, true);
+  assert.equal(a.fgc, null);
+  const old = await invoke(retards, url => url.includes('fgc.cat') ? pb(fgcFeed([], Math.floor(Date.now() / 1000) - 200))
+    : url.includes('_LD') ? json(ld([])) : json(url.includes('vehicle') ? vehicles : trips));
+  assert.equal(((await old.res.json()) as { fgc: unknown }).fgc, null);
+});
+
+test('FGC\'s file moved: the dataset names the new one', async () => {
+  const [trips, vehicles] = feeds([], []);
+  const pb = new Response(fgcFeed([], Math.floor(Date.now() / 1000)));
+  const { res } = await invoke(retards, url => url.includes('/files/735985') ? new Response('', { status: 404 })
+    : url.includes('/records') ? json({ results: [{ file: { url: 'https://dadesobertes.fgc.cat/new.pb' } }] })
+    : url.endsWith('/new.pb') ? pb : url.includes('_LD') ? json(ld([])) : json(url.includes('vehicle') ? vehicles : trips));
+  assert.deepEqual(((await res.json()) as { fgc: unknown }).fgc, {});
 });
