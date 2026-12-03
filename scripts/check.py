@@ -2334,6 +2334,7 @@ async def check_hero(browser):
     errs += [f"town: {e}" for e in await check_town_groups(browser)]
     errs += [f"town: {e}" for e in await check_town_choose_girona(browser)]
     errs += [f"town: {e}" for e in await check_town_choose_tarragona(browser)]
+    errs += [f"regla: {e}" for e in await check_ruler_band(browser)]
     errs += [f"town: {e}" for e in await check_town_close(browser)]
     errs += [f"town: {e}" for e in await check_town_fit(browser)]
     errs += [f"strip: {e}" for e in await check_strip_whole(browser)]
@@ -2426,12 +2427,16 @@ async def check_hero(browser):
 # from one cardboard that prints the month in dots (drawing A, Àlex 15-10; the sheets lost their weekday, H2 18-10). The
 # day looked at is pressed flat, the other raised; «un altre dia» (a tiny wall calendar in colour until a day is chosen) opens a calendar of the days with a timetable (#dies) and, once
 # a day is chosen, carries its number: that day's train at this time of day with that day's ruler. «Avui» goes back to now
+# the trains on the ruler: a line each, or one band for a run of them (Àlex 03-12, `trams`), whose count is its data-n;
+# the line of the train shown drawn on a band (data-band) is one of the band's
+TRAINS = """(() => document.querySelectorAll('#ticks i:not([data-band])').length + [...document.querySelectorAll('#ticks .band')].reduce((n, b) => n + +b.dataset.n, 0))"""
+
 DAYS = """(() => { const f = [...document.querySelectorAll('#days .full')], t = document.getElementById('t'), n = s => s.replace(/\\s+/g, ' ').trim();
   const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
   return {sheets: f.map(b => ({dia: b.dataset.dia, text: n(b.textContent), pressed: b.getAttribute('aria-pressed'), name: b.getAttribute('aria-label'),
             shadow: getComputedStyle(b).filter, cal: !!b.querySelector('.pp svg.cal'), mark: b.classList.contains('on') && getComputedStyle(b, '::after').content !== 'none', inCap: !!b.closest('#cap'), ...box(b)})),
           head: document.querySelector('#days .taco svg')?.dataset.t ?? null,
-          focus: document.activeElement?.dataset?.dia ?? document.activeElement?.dataset?.day ?? null, ticks: document.querySelectorAll('#ticks i').length, on: [...document.querySelectorAll('#ticks i.on')].length,
+          focus: document.activeElement?.dataset?.dia ?? document.activeElement?.dataset?.day ?? null, ticks: (""" + TRAINS + """)(), on: [...document.querySelectorAll('#ticks i.on')].length,
           knob: +t.value, nowline: !!document.querySelector('.nowline'), clock: !document.getElementById('nowBtn').hidden,
           dia: document.querySelector('.tk .fecha')?.dataset.dia, ara: (l => l ? box(l) : null)(document.querySelector('.nowline span')),
           track: box(document.querySelector('.track')), open: document.getElementById('dies').open,
@@ -2668,9 +2673,9 @@ BOARD = """(() => { const n = s => s.replace(/\\s+/g, ' ').trim(), rows = [...do
           soon: document.querySelector('.soon')?.textContent.trim(), info: n(document.getElementById('info').textContent),
           aviso: document.getElementById('aviso').textContent}; })()"""
 
-RULER = """(() => { const t = document.getElementById('t'), line = document.querySelector('.nowline');
+RULER = """(() => { const TRAINS = """ + TRAINS + """, t = document.getElementById('t'), line = document.querySelector('.nowline');
   const look = i => { const c = getComputedStyle(i); return [c.width, c.height, c.borderRadius, c.backgroundColor, c.opacity].join(); };
-  return {ticks: document.querySelectorAll('#ticks i').length, looks: new Set([...document.querySelectorAll('#ticks i:not(.on)')].map(look)).size, knob: +t.value,
+  return {ticks: TRAINS(), bands: document.querySelectorAll('#ticks .band').length, looks: new Set([...document.querySelectorAll('#ticks i:not(.on)')].map(look)).size, knob: +t.value,
           text: t.getAttribute('aria-valuetext'), now: line ? line.textContent.trim() : null, nowAt: line ? parseFloat(line.style.left) : null,
           head: document.querySelector('.rulerHead').innerText, dep: document.getElementById('dep').textContent}; })()"""
 
@@ -2680,6 +2685,7 @@ async def check_hero_ruler(page):
     r = await page.evaluate(RULER)
     if r["ticks"] != 34: errs.append(f"the ruler has {r['ticks']} ticks, expected 34 (20 regionals and 14 AVE)")
     if r["looks"] != 1: errs.append(f"the ruler's ticks look {r['looks']} different ways, expected one (the AVE like the rest)")
+    if r["bands"]: errs.append(f"Reus has {r['bands']} bands on the ruler, expected none: a line per train, as before the bands")
     if r["knob"] != 603: errs.append(f"the knob stands at minute {r['knob']}, expected 603 (the train shown, 10:03)")
     if r["now"] != "ara": errs.append(f"the ruler's now mark reads «{r['now']}», expected a thin line with «ara»")
     elif abs(r["nowAt"] - (600 - 300) / (1439 - 300) * 100) > .1: errs.append(f"«ara» stands at {r['nowAt']}%, not at 10:00")
@@ -3387,6 +3393,49 @@ async def check_town_choose_girona(browser):
     want = ["R11 10:19 el pròxim, en 19 min → 11:40", "R11 11:09 després → 12:40"]
     if b["rows"] != want: errs.append(f"Girona → Sants: the board reads {b['rows']}, expected {want}")
     await page.close()
+    return errs
+
+BANDS = """(() => { const TRAINS = """ + TRAINS + """, box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height}; };
+  const bands = [...document.querySelectorAll('#ticks .band')].map(b => ({n: +b.dataset.n, ...box(b), bg: getComputedStyle(b).backgroundColor}));
+  return {trains: TRAINS(), bands, lines: [...document.querySelectorAll('#ticks i:not(.on)')].map(i => box(i).l + box(i).w / 2),
+          on: [...document.querySelectorAll('#ticks i.on')].map(i => box(i).l + box(i).w / 2), knob: +document.getElementById('t').value,
+          track: box(document.querySelector('.track'))}; })()"""
+
+async def check_ruler_band(browser):
+    """The ruler with many trains (Àlex 03-12, option A of three): in Mataró, a train every few minutes from morning
+    to night, the ruler draws one band from the first train of the run to the last instead of a line per train; the
+    trains outside keep their line, no line sits on a band, and the train shown keeps its line on the band, where the
+    knob stands. Tapping the middle of the band shows one of its trains. Desktop and phone; Reus (no band) is in
+    check_hero_ruler."""
+    errs = []
+    for name, w, h, extra in [("desktop", 1440, 900, {}), ("phone", 390, 844, dict(is_mobile=True, has_touch=True))]:
+        page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce", **extra)
+        await page.clock.set_fixed_time("2026-09-28T08:00:00Z")
+        await page.goto(parity_url); await page.evaluate("document.fonts.ready"); await page.wait_for_timeout(1200)
+        e = await choose_town(page, "R1", "79500")
+        if e: errs += [f"{name}: {x}" for x in e]; await page.close(); continue
+        try: await page.wait_for_selector("#ticks .band", state="attached", timeout=CLICK_MS)
+        except Exception: errs.append(f"{name}: Mataró has no band on the ruler"); await page.close(); continue
+        await page.wait_for_timeout(500)
+        r = await page.evaluate(BANDS)
+        inband = sum(b["n"] for b in r["bands"])
+        if r["trains"] < 40: errs.append(f"{name}: the ruler of Mataró has {r['trains']} trains, expected dozens")
+        if inband < r["trains"] * .75: errs.append(f"{name}: the bands hold {inband} of {r['trains']} trains, expected most of them")
+        for b in r["bands"]:
+            if b["w"] < r["track"]["w"] * .2: errs.append(f"{name}: a band of {b['n']} trains is {b['w']:.0f} px wide, expected hours of the ruler")
+            if b["h"] < 5: errs.append(f"{name}: a band is {b['h']:.1f} px high, too thin to see")
+            if any(b["l"] + 1 < x < b["r"] - 1 for x in r["lines"]): errs.append(f"{name}: a train's line sits on a band")
+        if len(r["on"]) != 1: errs.append(f"{name}: {len(r['on'])} lines for the train shown, expected one")
+        # tap the middle of the widest band: the knob goes to one of its trains, and its line is drawn on the band
+        big = max(r["bands"], key=lambda b: b["w"])
+        await page.mouse.click((big["l"] + big["r"]) / 2, r["track"]["t"] + r["track"]["h"] / 2)
+        await page.wait_for_timeout(600)
+        r2 = await page.evaluate(BANDS)
+        big2 = max(r2["bands"], key=lambda b: b["w"]) if r2["bands"] else None
+        if not big2 or len(r2["on"]) != 1 or not (big2["l"] - 1 <= r2["on"][0] <= big2["r"] + 1):
+            errs.append(f"{name}: tapping the middle of the band does not show one of its trains (knob {r2['knob']}, line at {r2['on']})")
+        await page.screenshot(path=f"screenshots/regla-{name}.png")
+        await page.close()
     return errs
 
 async def check_town_choose_tarragona(browser):
@@ -4269,6 +4318,9 @@ async def main():
         if sys.argv[1:] == ["lletra"]:
             failures += await check_type_scale(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · lletra"); sys.exit(1 if failures else 0)
+        if sys.argv[1:] == ["regla"]:
+            failures += await check_ruler_band(browser)
+            await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · regla"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["tauler"]:
             failures += await check_board_legible(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · tauler"); sys.exit(1 if failures else 0)

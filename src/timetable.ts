@@ -5,6 +5,7 @@ import { calendar, pad } from './dies';
 import { closeSheet, closesSoftly } from './sheet';
 import { choose, type Choice } from './choose';
 import { board } from './board';
+import { trams } from './trams';
 import { talons } from './talons';
 import { cut, rag } from './paper';
 import { crossing } from './cross';
@@ -86,7 +87,12 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
       return;
     }
     // the ruler has one mark: the knob always stands on the train shown; now is a thin line with its word
-    byId('ticks').innerHTML = v.ruler.map(m=>`<i class="${m.on ? 'on' : ''}" style="left:${pos(m.dep)}"></i>`).join('') + (v.tomorrow ? '' : nowLine(now.min));
+    // (a train every few minutes for hours is one band, Àlex 03-12, `trams`; the train shown keeps its line on it)
+    const at = (m: number) => (Math.min(R1,Math.max(R0,m))-R0)/(R1-R0)*100;
+    byId('ticks').innerHTML = trams(v.ruler).map(p => 'tick' in p ? `<i class="${p.tick.on ? 'on' : ''}" style="left:${pos(p.tick.dep)}"></i>`
+      : `<u class="band" data-n="${p.band.n}" style="left:${pos(p.band.from)};width:${(at(p.band.to)-at(p.band.from)).toFixed(2)}%"></u>`
+        + (p.band.on === undefined ? '' : `<i class="on" data-band style="left:${pos(p.band.on)}"></i>`)).join('')
+      + (v.tomorrow ? '' : nowLine(now.min));
     const html = board(v, state.dir==='casa', narrow.matches).join('');
     cur = v.trip;
     // the notices of the board's regional lines: a stamp on a desktop's ticket; a blank one when nobody could read them
