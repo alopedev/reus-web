@@ -625,6 +625,29 @@ def same_train(xs, ys):
             and all(abs(sx[k] - sy[k]) <= 1 for k in shared))
 
 
+def by_timetable(ocurrencias):
+    """Las ocurrencias (dia, p, paradas, numero, tramo en autobus) de un mismo tren fisico en varios dias, una sola
+    entrada en `trenes`, con `dias` apuntando a todas las fechas. Un rapido lleva ademas su numero en la clave:
+    Renfe puede dar el mismo horario a otro numero a mitad de los 14 dias (el de las 05:28 de Figueres-Vilafant es el
+    AVE 03302 hasta el 12-12-2026 y el 03062 desde el 13-12, cuando el 03062 de antes salia de Sants a las 05:50), y el
+    retraso en directo se busca por numero. Los de fom no: su numero es el trip_id, distinto cada dia. Devuelve
+    (trenes, dias)."""
+    signatures = {}   # (p, stops, tramo, numero de un rapido) -> indice en `trenes`
+    trenes = []
+    dias = collections.defaultdict(set)
+    for date, p, stops, numero, b in ocurrencias:
+        key = (p, stops, tuple(b or ()), numero if p in FAST_P else None)
+        idx = signatures.get(key)
+        if idx is None:
+            idx = len(trenes)
+            signatures[key] = idx
+            trenes.append({"n": numero, "p": p, "s": [list(s) for s in stops], **({"b": b} if b else {})})
+        elif not trenes[idx]["n"] and numero:
+            trenes[idx]["n"] = numero
+        dias[date.isoformat()].add(idx)
+    return trenes, dias
+
+
 def one_per_train(trenes, dias):
     """El mismo tren fisico dos veces en un dia (los feeds difieren a veces en un minuto en
     una estacion, p. ej. Passeig de Gracia, o Renfe da dos numeros al mismo tren: el R16 que
@@ -997,22 +1020,7 @@ def main():
 
     # -- unir por (linea/producto, secuencia de paradas): mismo tren fisico en varios
     # dias -> una sola entrada en `trenes`, con `dias` apuntando a todas las fechas. --
-    todas = fom_ocurrencias + regional_ocurrencias + ave_ocurrencias
-    signatures = {}   # (p, stops) -> indice en `trenes`
-    trenes = []
-    dias = collections.defaultdict(set)
-    for date, p, stops, numero, b in todas:
-        key = (p, stops, tuple(b or ()))
-        idx = signatures.get(key)
-        if idx is None:
-            idx = len(trenes)
-            signatures[key] = idx
-            trenes.append({"n": numero, "p": p, "s": [list(s) for s in stops], **({"b": b} if b else {})})
-        elif not trenes[idx]["n"] and numero:
-            trenes[idx]["n"] = numero
-        dias[date.isoformat()].add(idx)
-
-    trenes, dias = one_per_train(trenes, dias)
+    trenes, dias = one_per_train(*by_timetable(fom_ocurrencias + regional_ocurrencias + ave_ocurrencias))
     # el numero de Rodalies de los trenes que los dos feeds numeran distinto: por el se sabe de un cancelado
     numeros = rodalies_numbers(fom_numero)
     for t in trenes:
