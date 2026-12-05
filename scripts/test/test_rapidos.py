@@ -90,6 +90,32 @@ class OneFastTrain(unittest.TestCase):
         self.assertEqual(sorted(t["p"] for t in out), ["AV", "R16"])
 
 
+# Renfe's AV_LD feed of 05-12-2026: until 12-12 the 05:28 from Figueres-Vilafant is the AVE 03302 (sold also as the
+# Avant 34302) and the number 03062 is the 05:50 from Sants to Lleida; from 13-12 the same 05:28 is the AVE 03062
+FROM_FIGUERES = (("04307", 328, 328), ("79300", 342, 344), ("71801", 385, 395))
+FROM_SANTS = (("71801", 350, 350), ("04104", 382, 384), ("78400", 411, 413))
+DEC5, DEC13 = extract_red.dt.date(2026, 12, 5), extract_red.dt.date(2026, 12, 13)
+
+
+class SameTimetableAnotherNumber(unittest.TestCase):
+    def test_a_number_that_moves_to_another_train_keeps_each_day_its_own(self):
+        trenes, dias = extract_red.one_per_train(*extract_red.by_timetable([
+            (DEC5, "AVE", FROM_FIGUERES, "03302", None), (DEC5, "AV", FROM_FIGUERES, "34302", None),
+            (DEC5, "AVE", FROM_SANTS, "03062", None),
+            (DEC13, "AVE", FROM_FIGUERES, "03062", None), (DEC13, "AV", FROM_FIGUERES, "34302", None)]))
+        on = lambda d: sorted((trenes[i]["n"], trenes[i]["s"][0][0]) for i in dias[d.isoformat()])
+        self.assertEqual(on(DEC5), [("03062", "71801"), ("03302", "04307")])
+        self.assertEqual(on(DEC13), [("03062", "04307")])
+        self.assertEqual(check_datos.check_duplicados({"trenes": trenes,
+                                                       "dias": {d: sorted(v) for d, v in dias.items()}}), [])
+
+    def test_a_rodalies_train_on_several_days_is_still_one_whatever_its_trip_id(self):
+        trenes, dias = extract_red.by_timetable([(DEC5, "R15", FROM_SANTS, "5181S30503R15", None),
+                                                 (DEC13, "R15", FROM_SANTS, "5182D30503R15", None)])
+        self.assertEqual(len(trenes), 1)
+        self.assertEqual(dias, {DEC5.isoformat(): {0}, DEC13.isoformat(): {0}})
+
+
 def red(*trains):
     return {"trenes": [{"n": n, "p": p, "s": s} for n, p, s in trains], "dias": {"2026-11-10": list(range(len(trains)))}}
 
