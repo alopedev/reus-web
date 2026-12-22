@@ -9,8 +9,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     # the full suite takes 40–58 min since the 3D carriage and the brush direction pass (08-11; 31 before);
-    # at 60 a slow runner was cut before it finished (13-11): headroom for it
-    timeout-minutes: 90
+    # at 60 a slow runner was cut before it finished (13-11): headroom for it. The window painted in layers (22-12)
+    # costs about twice the old landscape in software rendering, and the suite ran past 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
