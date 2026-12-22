@@ -1,4 +1,4 @@
-# Handoff · 3 de diciembre de 2026
+# Handoff · 22 de diciembre de 2026
 
 Todo el contexto necesario está en este repositorio. Decisiones: `docs/plan.md` (registro estético). Producto: `docs/PRD.md` v0.2.
 
@@ -186,6 +186,8 @@ Todo el contexto necesario está en este repositorio. Decisiones: `docs/plan.md`
 
 **El robot de horarios, parado del 30-11 al 05-12 por un número repetido (05-12, en PR):** `check_datos.py` (regla 6) rechazaba cada día `red.json`: el AVE 03062 salía dos veces el mismo día. Renfe cambia los números de los rápidos a mitad de los 14 días: hasta el 12-12 el de las 05:28 de Figueres-Vilafant es el 03302 y el 03062 sale de Sants a las 05:50 hacia Lleida; desde el 13-12, el de las 05:28 es el 03062. `extract_red.py` juntaba los días de un tren por línea y paradas, sin el número (`by_timetable`, antes dentro de `main`), así que el 03302 y el 03062 de Figueres eran una entrada con el número de uno de ellos todos los días. Ahora un rápido lleva su número en la clave (los de Rodalies no: su número es el `trip_id` de cada día). Con los feeds del 05-12, los mismos trenes cada día que antes, y una veintena de rápidos que llevaban el número de otra quincena lo corrigen: con el número equivocado, el retraso en directo se buscaba en otro tren. Tests en `test_rapidos.py`.
 
+**El robot de horarios, parado a ratos del 19 al 22-12 por un R15 que Rodalies daba dos veces (22-12, en PR):** `check_datos.py` (paridad) rechazaba `red.json` con «repeated 20:06->21:37» (de Reus a Sants, el 01-01 o el 04-01). El feed de Rodalies trae ese día el R15 17056 dos veces: una con el horario de AV_LD (5168L30556R15) y otra que sale de Riba-roja 14 min más tarde (5168L17056R15), igual desde Marçà-Falset. Cuál de las dos se juntaba con el tren de AV_LD dependía del orden en que Python recorre un conjunto, que cambia en cada ejecución (`PYTHONHASHSEED`): con unas semillas salía bien y con otras no, por eso falló el 19, 20 y 22-12 y pasó el 21-12. Ahora `one_per_train` también une dos trenes de la misma línea que pasan a la vez por las mismas estaciones de Barcelona (dos o más), aunque fuera no coincidan (`same_slot`): dos trenes no salen a la vez de Sants y de Passeig de Gràcia; se queda el de AV_LD. Probado con los feeds del 22-12 y 8 semillas: `main` falla con 5 y la rama pasa con las 8; lo único que cambia es la copia del 04-01. Tests en `test_duplicados.py`. La web nunca se quedó sin horarios: el último publicado llegaba al 03-01. La tarea programada que vigila el robot no saltaba desde el 30-10 (su hilo estaba resuelto); se reabrió el 22-12 y ya salta.
+
 ## Siguiente paso
 
 1. Features del benchmark que quedan (decisiones de Àlex del 06-10; antes de construir, 3 opciones visuales):
@@ -196,6 +198,8 @@ Todo el contexto necesario está en este repositorio. Decisiones: `docs/plan.md`
 Generalizar la mesa, hecho: los textos se cambiaron el 06-10 y el billete de Rodalies («BCN SANTS → REUS») se queda como está (Àlex, 09-10).
 
 ## Lecciones técnicas
+
+- `extract_red.py` no da siempre el mismo resultado: recorre conjuntos, cuyo orden cambia con `PYTHONHASHSEED`. Un fallo del robot que sale unos días sí y otros no puede ser eso: reprodúcelo con varias semillas
 
 - Un check que compara dos lecturas del mismo sistema («tras asentarse» y «medido de nuevo») pasa si las dos están igual de mal: compara también con la fuente independiente (el tamaño que pide la escena). Y un check de tiempo de reloj con render por software mide la máquina: mide el contrato (la hoja se cierra cuando acaba su animación), no los milisegundos
 - Chromium sin pantalla (Playwright) esconde las barras de scroll pero aplica `scrollbar-gutter:stable`: con una hoja abierta el hero se desplazaba 7,5 px y la pared se repintaba entera. `open_page` lo anula (`NO_GUTTER`); un `browser.new_context` propio no lo lleva
