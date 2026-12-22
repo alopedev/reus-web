@@ -26,7 +26,10 @@ export interface Room {
 export function createRoom(renderer: WebGLRenderer): Room {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;   // three r186 turns PCFSoft into this at the first shadow, after compile(): a second link of every program
   const target = () => new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter});
-  const raw = target(), normal = target(), painted = target(), paper = target();
+  // the carriage as rendered, its edges smoothed: unsmoothed, the thin black rubber at the glass broke into dashes and
+  // every edge into stairs of pixels, which the brush then traced (22-12)
+  const raw = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter, samples: 4});
+  const normal = target(), painted = target(), paper = target();
   painted.texture.minFilter = painted.texture.magFilter = NearestFilter;   // its strokes as sharp as painted
   const normals = new MeshNormalMaterial();   // each surface's facing: which way the brush runs over it
   const scene = new Scene();
@@ -42,7 +45,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
   const ceil = new DirectionalLight(0xffffff, .4*LUX); scene.add(ceil); scene.add(ceil.target);   // the ceiling's strip lights
   const M = (c: number, opacity?: number) => new MeshLambertMaterial({ color: c, transparent: opacity !== undefined, opacity: opacity ?? 1 });
   const mats = {
-    wall: M(0xb8b6b0), wallLow: M(0x8e8c88), lining: M(0xd2d0cb), rubber: M(0x1a1a1c),
+    wall: M(0xb8b6b0), wallLow: M(0x8e8c88), lining: M(0xd2d0cb), rubber: M(0x2b2b2e),
     seat: M(0x3a4552), cushionShade: M(0x252c35), head: M(0x56606c), shell: M(0x8f9194), base: M(0x2a2a2c),
     alu: M(0xc9cdd1), glass: M(0xcfe0e6, .35), case: M(0x4f6478), pack: M(0xa8492c),
     dark: M(0x1c1c1e), mapW: M(0xeeece6), line: M(0x8a6a4a),
@@ -69,8 +72,8 @@ export function createRoom(renderer: WebGLRenderer): Room {
     add(new ShapeGeometry(wallShape(A, win, r), 24), mats.wall, 0, 0, 0);
     add(new BoxGeometry(A + 4, (win.y - .035) + 2, .01), mats.wallLow, A/2, (win.y - .035 - 2)/2, .004).castShadow = false;
     // the lining round the window: a black rubber seal at the glass, a moulded grey frame standing off the wall
-    add(new ExtrudeGeometry(ring(win, A, r, 0, .006), {depth: .012, bevelEnabled: false, curveSegments: 16}), mats.rubber, 0, 0, 0);
-    add(new ExtrudeGeometry(ring(win, A, r, .006, .034), {depth: .018, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 3, curveSegments: 16}), mats.lining, 0, 0, 0);
+    add(new ExtrudeGeometry(ring(win, A, r, 0, .009), {depth: .012, bevelEnabled: false, curveSegments: 16}), mats.rubber, 0, 0, 0);
+    add(new ExtrudeGeometry(ring(win, A, r, .009, .034), {depth: .018, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 3, curveSegments: 16}), mats.lining, 0, 0, 0);
     add(new RoundedBoxGeometry((win.z - win.x)*A + .08, .014, .07, 2, .005), mats.lining, cx, win.y - .04, .035);   // the sill
     // the line's map over the window: a white strip, the line, a dot per station
     const mw = (win.z - win.x)*A*.78;
@@ -94,7 +97,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
     // luggage: a cabin case lying on its side, a backpack
     if(P.luggage){
       add(new RoundedBoxGeometry(.42*m, .17*m, .28*m, 4, .03*m), mats.case, P.bags, rf + .002 + .085*m, .17*m).rotation.y = .06;
-      for(const dy of [-.04, 0, .04]) add(new BoxGeometry(.4*m, .003, .004), mats.dark, P.bags, rf + .085*m + dy*m, .17*m + .14*m + .001, group, false);
+      add(new BoxGeometry(.43*m, .004, .004), mats.dark, P.bags, rf + .1*m, .17*m + .14*m + .001, group, false);   // the zip round its middle (three lines ruled across it read as a notebook)
       add(new TorusGeometry(.03*m, .006*m, 8, 16, Math.PI), mats.dark, P.bags, rf + .17*m, .17*m);
       for(const dz of [-.12, .12]) add(new CylinderGeometry(.022*m, .022*m, .02*m, 16).rotateZ(Math.PI/2), mats.dark, .215*m + P.bags, rf + .026*m, .17*m + dz*m);
       add(new RoundedBoxGeometry(.3*m, .13*m, .24*m, 5, .055*m), mats.pack, P.bags + .125*A, rf + .002 + .065*m, .15*m).rotation.y = -.12;
@@ -149,7 +152,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
     // where it is painted. The brightest light is left as paper (watercolor.frag)
     sun.color.setRGB(p.sun[0], p.sun[1], p.sun[2]).lerp(new Color(1, .97, .9), .45);   // sunlit blue cloth reads paler and warm, not green
     sun.color.lerp(new Color(.66, .76, 1), night).lerp(new Color(1, .78, .5), .7*day);
-    sunBase = (3.2*day + 1.7*night)*LUX; sun.shadow.radius = 2;
+    sunBase = (3.2*day + 1.7*night)*LUX; sun.shadow.radius = 3;   // crisp, as Àlex chose, but not cut with scissors
     glow.color.setRGB(p.hor[0], p.hor[1], p.hor[2]).lerp(new Color(1, .9, .75), .4*day); glow.intensity = (.9*day + .1)*LUX;
     lampBase = .3*night*LUX;
     ceil.color.setRGB(.8, .86, 1).lerp(new Color(1, .86, .68), .7*day); ceil.intensity = (.22 + .2*night)*LUX;

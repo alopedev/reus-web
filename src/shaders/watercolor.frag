@@ -173,7 +173,8 @@ void main(){
   float t = tq;
   vec2 wc = (win.xy+win.zw)*.5, wh = (win.zw-win.xy)*.5;
   vec2 wobble = (vec2(fbm(uv*vec2(16.,11.)+3.), fbm(uv*vec2(12.,17.)-5.))-.5)*.006;   // hand-painted edges
-  float sdW = sdRR((uv+wobble-wc)*vec2(aspect,1.), wh*vec2(aspect,1.), wrad);
+  // the glass's own edge barely wobbles: it has to stay inside the black rubber, or the rubber shows in dashes (22-12)
+  float sdW = sdRR((uv+wobble*.25-wc)*vec2(aspect,1.), wh*vec2(aspect,1.), wrad);
   vec3 col; float edge = 0., pen = 0., order, behind = 0.;
 
   // on a phone our seat stands in front of the window's lower-left corner (overWin): there the carriage is painted
@@ -187,6 +188,8 @@ void main(){
     float bar = ring(w.y-.64, .012*(1.+.3*noise(uv*80.)));
     col = mix(col, wood*.9, bar*.9);
     col = mix(col, vec3(1.), .06*smoothstep(.2,.9,w.x-w.y+.5)*(1.-smoothstep(.0,.3,abs(w.x-w.y-.1))));
+    // the rubber's shadow on the glass all round, one soft continuous line
+    col *= 1. - .35*(1. - smoothstep(0., 2.5/res.y, -sdW));
     // rain: drops on the glass, still (they sit on the window, not on the landscape going by), a darker rim each
     // and a trail under the bigger ones
     if(wx > 1.5 && wx < 2.5){
@@ -221,11 +224,19 @@ void main(){
       float rim = ring(wp - .45, .18)*d;                            // the water the finger pushed to the wipe's edge
       col = mix(col, col*.8, rim*.35); edge = mix(edge, edge*.3, k); pen *= 1. - k;
     }
+    // at night the glass is a dark mirror: the strip light over the seats a soft warm band along its top, and the
+    // carriage's own light a faint warm wash low down (22-12)
+    float nk = 1. - smoothstep(.55, .75, dot(skyHor, vec3(.3,.5,.2)));
+    if(nk > 0.){
+      float band = exp(-pow((w.y - .87)/.045, 2.))*smoothstep(.04, .25, w.x)*(1. - smoothstep(.72, .96, w.x))*(.75 + .5*noise(uv*vec2(30., 6.)));
+      col += vec3(1., .86, .62)*.32*band*nk;
+      col = mix(col, col + vec3(.09, .07, .045), nk*(1. - smoothstep(.0, .45, w.y))*.6);
+    }
     order = .45 + (w.y > hor ? (1.-w.y)/(1.-hor)*.24 : .24 + (hor-w.y)/hor*.3) + (fbm(w*vec2(3.,4.)+3.1)-.5)*.25;
   } else {
     // the carriage wall: the carriage built in 3D (room.ts), painted with brush strokes (room.frag), the brush
     // wandering a little; only its own edges, so nothing under a seat shows through
-    vec2 wob = (vec2(fbm(uv*vec2(14.,10.)+1.), fbm(uv*vec2(10.,15.)-2.))-.5)*.004;
+    vec2 wob = (vec2(fbm(uv*vec2(14.,10.)+1.), fbm(uv*vec2(10.,15.)-2.))-.5)*.004*smoothstep(.006, .03, sdW);   // still at the window's lining: its thin rubber broke into dashes
     vec4 rp = texture2D(tRoomP, uv + wob);
     col = mix(vec3(dot(rp.rgb, vec3(.3,.55,.15))), rp.rgb, .9);
     col *= mix(.7, 1., smoothstep(0., .24, uv.y));                    // the foot of the wall in shadow: the ruler reads over it

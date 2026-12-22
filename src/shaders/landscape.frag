@@ -26,6 +26,8 @@ float vnoise(vec2 p, float per){
 float noise(vec2 p){ return vnoise(p, 1e5); }
 float fbm(vec2 p){ float v = 0., a = .5; for(int i = 0; i < 4; i++){ v += a*noise(p); p = p*2.03 + 7.1; a *= .5; } return v; }
 // fbm along the track: per is the period in lattice cells at the first octave (doubles with each)
+// three octaves, unrepeated: for the trees, whose own size sets the finest detail worth painting (cheaper; 22-12)
+float fbm3(vec2 p){ return .5714*noise(p) + .2857*noise(p*2.03 + 7.1) + .1429*noise(p*4.12 + 3.3); }
 float pfbm(vec2 p, float per){ float v = 0., a = .5; for(int i = 0; i < 4; i++){ v += a*vnoise(p, per); p *= 2.; per *= 2.; a *= .5; } return v; }
 
 // -------------------------------------------------------------------------------------------------------- the view
@@ -275,8 +277,10 @@ void ground(vec2 w, float pw){
     alb = earth*1.02;
     float d = abs(fract(X/2.56) - .5)*2.56;                         // metres to the nearest row (rows run away from the track)
     float wv = .18 + pm*.5;
-    float stock = (1. - smoothstep(wv*.5, wv, d))*(.65 + .35*step(.5, fract(z/1.2)));
-    float fade = 1. - smoothstep(.5, 1.4, pm);
+    // each stock a knot of old wood every 1.2 m with the pruned canes' stubs, not a line ruled across the field
+    float sz2 = abs(fract(z/1.2 + .37*hash1(floor(X/2.56))) - .5)*1.2;
+    float stock = (1. - smoothstep(wv*.6, wv*1.3, d))*(1. - smoothstep(.12, .24 + dzpx*.5, sz2));
+    float fade = 1. - smoothstep(.22, .55, pm);                     // gone before the rows come closer than a few pixels: closer, they alias into broad stripes
     alb = mix(alb, vec3(.5, .38, .32), stock*fade*.5);
     alb = mix(alb, alb*.93, (1. - fade)*.6);
   } else if(kind < 2.5){                                            // ploughed: furrows along the track
@@ -311,7 +315,7 @@ void ground(vec2 w, float pw){
   // the plot's wash, uneven and darker at its dried edges; a dry-stone bank at the front of each band, lit on top
   alb *= .93 + .14*pfbm(vec2(X/11., z/5.) + pl.y*7., P/11.);
   float edge = 1. - smoothstep(0., max(pm*2.5, 1.2), pl.z);
-  alb *= 1. - .07*edge;
+  alb *= 1. - .035*edge*(.5 + pfbm(vec2(X/7., z/3.), P/7.));             // the edge between two fields, faint and broken: drawn hard, the plots read as floor tiles
   float bank = 1. - smoothstep(.0, max(dzpx*1.4, .45), abs(pl.w - .6));
   float under = (1. - smoothstep(.0, max(dzpx*2., .9), pl.w - 1.4))*step(1., pl.w);
   // wet into wet: the earth's wash warmer and cooler in broad patches; the shadows of the clouds drifting over it
@@ -372,19 +376,19 @@ vec2 crown(int k, vec2 p, float r, float sz, vec2 Ldir, out vec2 cen, out float 
     lt /= max(best, 1e-4);
     if(k == 2) d = max(d, -(p.y - (cen.y - 1.1*sz)) - .15*sz);
     float fr = k == 0 ? 1.6 : k == 4 ? 1.9 : 1.3;
-    d += (pfbm(vec2(p.x*fr + r*40., p.y*fr), 1e4) - .5)*(k == 0 ? .75 : .7)*sz;
+    d += (fbm3(vec2(p.x*fr + r*40., p.y*fr)) - .5)*(k == 0 ? .75 : .7)*sz;
     
   } else if(k == 1){                                                // carob: a dark dome down to the ground
     cen = vec2(0., 2.5)*sz;
     vec2 a = clump(p, cen, vec2(3., 2.2)*sz, Ldir, 0.), b = clump(p, cen + vec2(1.3, .7)*sz, vec2(1.9, 1.6)*sz, Ldir, 0.);
     d = smin(a.x, b.x, .8*sz); lt = a.x < b.x ? a.y : b.y;
-    d += (pfbm(vec2(p.x*1.1 + r*50., p.y*1.1), 1e4) - .5)*1.*sz;
+    d += (fbm3(vec2(p.x*1.1 + r*50., p.y*1.1)) - .5)*1.*sz;
   } else {                                                          // cypress: a dark flame
     cen = vec2(0., 4.8)*sz;
     vec2 q = p - vec2(0., .4*sz);
     float hgt = 9.*sz, wdt = .85*sz*(1. - pow(clamp(q.y/hgt, 0., 1.), 1.8)*.85)*smoothstep(-.3, 1.2*sz, q.y);
     d = max(abs(q.x) - wdt, max(-q.y, q.y - hgt));
-    d += (pfbm(vec2(p.x*3., p.y*1.3 + r*9.), 1e4) - .5)*.45*sz;
+    d += (fbm3(vec2(p.x*3., p.y*1.3 + r*9.)) - .5)*.45*sz;
     lt = q.x*sign(Ldir.x)/max(wdt, .01)*.8;
   }
   return vec2(d, lt);
@@ -461,6 +465,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   // up close a crown is laid as dabs of the brush, each a cluster of leaves lit on its sunny side, the sky showing
   // where they leave a gap; the crown's outline the dabs' scallops. Far off, the crown's outline alone
   float dabL = 0.;
+  vec2 dabC = cen;
   if(fd > 0. && k != 3){
     float cs = (k == 0 ? .8 : k == 4 ? .75 : k == 2 ? 1.05 : .95)*sz, dabS = 1e3, dw = 0.;
     vec2 id0 = floor(p/cs);
@@ -473,6 +478,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
       float e = length((p - c)*vec2(1., k == 2 ? 1.6 : 1.2)) - rr;
       float wt = exp(-max(e, -.5*rr)/rr*4.);
       dabL += dot((p - c)/rr, Ldir)*wt; dw += wt;
+      if(e < dabS) dabC = c;
       dabS = min(dabS, e);
     }
     dabL = clamp(dabL/max(dw, 1e-4), -1., 1.);
@@ -484,7 +490,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   alb *= .92 + .16*hash1(r*13.);
   // the shade a painter lays over the first wash: under the crown and away from the sun, in blotches, its edge wet
   // in places (the soft part of the smoothstep) and hard in others
-  float wet = pfbm(p*.75/sz + r*7., 1e4), wet2 = noise(p*2.2/sz + r*5.);
+  float wet = fbm3(p*.75/sz + r*7.), wet2 = noise(p*2.2/sz + r*5.);
   vec2 v = (p - cen)/vec2(2.6, 1.6)/sz;
   float L = mix(.55, .3, fd)*cr.y + mix(.45, .22, fd)*(.8*v.y + .4*v.x*SIDE) + .75*dabL*fd + (wet - .5)*mix(.35, .3, fd) + (wet2 - .5)*.08*fd;
   float soft = mix(.015, .14, smoothstep(.45, .8, noise(p*.6/sz + r)));
@@ -500,7 +506,13 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   }
   c *= 1. - .22*rim(d, .3*sz)*fd - .1*rim(d, .3*sz);                                     // the wet edge dried darker
   c = aerial(c, z);
-  vec2 dd = k == 3 ? vec2(0., 1.) : vec2(-cpx.y, cpx.x) + vec2(.0001, 0.);
+  // the light from behind when the sun is low: the crown's edge on the sun's side glows (contre-jour)
+  float back = LOW*LOW*(1. - step(.5, wx))*(1. - moon);
+  float face = max(dot(normalize(p - cen + vec2(.0001)), normalize(vec2(sign(sunPos.x - .5 + .0001), .35))), 0.);   // towards where the sun is painted
+  c += SUNL*.6*back*face*face*smoothstep(-.9*sz, -.03*sz, d)*(.6 + .4*fd);
+  // the brush: round the whole crown when it is small; close up, each dab a straight touch at its own slant, so a big
+  // crown is laid as many short touches and not one swirl (round each dab, it drew rings; 22-12)
+  vec2 dd = k == 3 ? vec2(0., 1.) : fd > .5 ? vec2(cos(.6 + 1.9*hash(floor(dabC*7.))), sin(.6 + 1.9*hash(floor(dabC*7.)))) : vec2(-cpx.y, cpx.x) + vec2(.0001, 0.);
   lay(cv, c, dd, z);
 }
 
@@ -556,10 +568,16 @@ void trees(vec2 w, float pw){
       if(j*j > 1) continue;
       int k = -1; float sz = .85 + .3*h3, jit = .5;
       if(z > SHORE - 40.){ if(h1 < .5) k = 2; else if(h1 < .56) k = 3; }
-      else if(pl.x < .5){ if(h1 < (i > 11 ? .22 : i > 8 ? .42 : i > 6 ? .75 : .93) && pl.z > 3.) k = 0; jit = .12; }
+      else if(pl.x < .5){
+        // an old grove is never a perfect grid: trees missing in patches, others replanted out of line, and the
+        // nearest rows as full as the far ones so the field in front is not left empty (22-12)
+        float gap = smoothstep(.38, .52, pfbm(vec2(Xc/90., fi*3.7), P/90.));
+        if(h1 < (i > 11 ? .4 : i > 8 ? .6 : i > 6 ? .8 : .9)*mix(.55, 1., gap) && pl.z > 3.) k = 0;
+        jit = .32; sz = .72 + .5*h3*h3 + .1*h2;
+      }
       else if(pl.x > 4.5){ if(h1 < (i > 11 ? .25 : i > 8 ? .45 : .9) && pl.z > 2.) k = 4; jit = .1; sz = .8 + .15*h3; }
       else if(pl.x > 3.5){ if(h1 < .1) k = 1; else if(h1 < .16) k = 2; }
-      else if(h1 < .025 && pl.z < 6.) k = 1;
+      else if(h1 < .06 && pl.z < 6.){ k = h2 < .6 ? 1 : 4; if(k == 4) sz = 1.25; }   // a lone carob, or an almond bare in winter, at a field's end
       if(k < 0) continue;
       Xc += (h2 - .5)*jit*sp;
       vec2 p = vec2((a - (Xc - off)/z)*z, rel);
