@@ -1,0 +1,45 @@
+# temporary: reproduce the timetable robot's parity failure with Renfe's real feeds (removed before the PR)
+name: diag
+on:
+  push:
+    branches: [claude/horarios-2026-12-22]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          mkdir feeds
+          curl -sSfL -o feeds/avld.zip https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
+          curl -sSfL -o feeds/fomento.zip https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip
+          ls -la feeds
+      - run: python scripts/extract_trains.py
+      - run: python scripts/extract_red.py --fomento feeds/fomento.zip --avld feeds/avld.zip
+      - run: python scripts/check_datos.py || true
+      - run: |
+          python - <<'PY'
+          import json, collections
+          d = json.load(open('data/red.json')); t = json.load(open('data/trains.json'))
+          T, D = d['trenes'], d['dias']
+          for day in sorted(t):
+              for key, o, de in (('r','71801','71400'), ('b','71400','71801')):
+                  c = collections.defaultdict(list)
+                  for i in D.get(day, []):
+                      s = T[i]['s']; pos = {x[0]: k for k, x in enumerate(s)}
+                      if o in pos and de in pos and pos[o] < pos[de]:
+                          c[(s[pos[o]][2], s[pos[de]][1])].append(i)
+                  for pair, idx in c.items():
+                      if len(idx) > 1:
+                          print('DUP', day, key, pair)
+                          for i in idx:
+                              tr = T[i]; days = [x for x in D if i in D[x]]
+                              print('   ', i, {k: v for k, v in tr.items() if k != 's'}, 'days', len(days), sorted(days))
+                              print('      ', tr['s'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feeds
+          path: feeds/
