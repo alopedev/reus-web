@@ -211,7 +211,7 @@ void main(){
       // of the pane; a breath covers it all
       float rimD = min(min(w.x, 1. - w.x)*waspect, min(w.y*1.6, 1. - w.y));
       float lowM = max(1. - smoothstep(0., .22, rimD), 1. - smoothstep(0., .3, w.y));
-      float prof = mix(mix(.3, .9, lowM), 1., aliento);
+      float prof = mix(mix(.3, .9, lowM), 1., max(aliento, wx > 1.5 ? .7 : 0.));   // with rain or fog, the whole pane
       float d = mix(wx > 1.5 ? .8 : .66, .92, aliento)*prof*(.8 + .4*fbm(m*5. + 2.));
       float speck = step(.86, noise(m*420.))*.1*lowM;               // the beads of the mist, where it is thick
       float skyL = dot(skyHor, vec3(.3,.5,.2));

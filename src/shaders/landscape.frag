@@ -122,7 +122,7 @@ vec3 skyPaint(vec2 w){
   if(wx > .5){
     vec3 grey = vec3(dot(s, vec3(.3, .5, .2)))*vec3(.92, .94, 1.)*(wx > 1.5 && wx < 2.5 ? .78 : .92);
     float bands = fbm(vec2(cq.x*1.4, cq.y*4.5) + vec2(tq*.008, 0.));
-    s = mix(s, mix(grey*1.06, grey*.8, smoothstep(.35, .75, bands)), .88);
+    s = mix(s, mix(grey*1.03, grey*.9, smoothstep(.35, .75, bands)), .88);
   }
   // the sun, or the moon at night: a disc of paper left unpainted, with a soft glow round it; an overcast sky veils it
   vec2 d = (w - sunPos)*vec2(waspect, 1.);
@@ -131,7 +131,7 @@ vec3 skyPaint(vec2 w){
   float show = sunA*(1. - ov + veil*.75);
   float rad = moon > .5 ? .042 : .058;
   float disc = 1. - smoothstep(rad - .004 - veil*.01, rad + .004 + veil*.03, r);
-  s = mix(s, mix(s, vec3(1., .98, .93), .55)*mix(vec3(1.), sunCol, .12), (exp(-r*7.)*.75 + exp(-r*22.)*.25)*show*(1. - moon*.6)*(1. - veil*.6));
+  s = mix(s, mix(s, vec3(1., .98, .93), .55)*mix(vec3(1.), sunCol, .12), (exp(-r*7.)*.6 + exp(-r*22.)*.12)*show*(1. - moon*.6)*(1. - veil*.6));
   vec3 face = moon > .5 ? vec3(.86, .89, .92)*(1. - .1*smoothstep(.4, .7, fbm(d*55.))) : mix(vec3(.99, .98, .95), sunCol, .08);
   s = mix(s, mix(face, s*1.1 + .05, veil*.3), disc*show);
   // stars at night: a few specks of white flicked off the brush, none near the moon or the horizon
@@ -465,7 +465,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   float L = mix(.55, .3, fd)*cr.y + mix(.45, .22, fd)*(.8*v.y + .4*v.x*SIDE) + .75*dabL*fd + (wet - .5)*mix(.35, .3, fd) + (wet2 - .5)*.08*fd;
   float soft = mix(.015, .14, smoothstep(.45, .8, noise(p*.6/sz + r)));
   float kk = smoothstep(-.1 - soft, -.1 + soft, L);
-  vec3 c = lit(alb, kk*.82 + .18);
+  vec3 c = lit(alb, mix(kk*.82 + .18, .3 + .3*kk, step(.5, wx)));   // under a grey sky, hardly a sunny side
   c *= 1. - .14*fd*smoothstep(.62, .7, noise(p*1.3/sz + r*3.))*(1. - kk);      // pockets of deep shade
   c *= 1. - .22*rim(d, .3*sz)*fd - .1*rim(d, .3*sz);                                     // the wet edge dried darker
   c = aerial(c, z);
@@ -570,7 +570,8 @@ void catenary(vec2 w, float pw){
   float blur = 22./30., hw0 = .16;
   float on = clamp((hw0 + blur*.5 - abs(xm))/blur, 0., hw0*2./blur)*(1. - smoothstep(4.2, 4.4, hm));
   vec3 steel = aerial(lit(vec3(.36, .38, .36), .35), zm);
-  float zw = 9., Xw = off + a*zw, u = fract(Xw/64. + .5);
+  // the far track's wires as far off as puts the contact wire near the top of the pane, clear of the sun
+  float zw = 3.25/((.93 - hor)*T2), Xw = off + a*zw, u = fract(Xw/64. + .5);
   float hw = b*zw, pmw = pw*zw;
   float mess = 3.95 - .55*(1. - (2.*u - 1.)*(2.*u - 1.)), cont = 3.25;
   float wire = max(1. - smoothstep(.2*pmw, 1.1*pmw, abs(hw - mess)), 1. - smoothstep(.2*pmw, 1.1*pmw, abs(hw - cont)));
