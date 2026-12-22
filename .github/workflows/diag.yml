@@ -39,7 +39,19 @@ jobs:
                               print('   ', i, {k: v for k, v in tr.items() if k != 's'}, 'days', len(days), sorted(days))
                               print('      ', tr['s'])
           PY
+      - run: |
+          python - <<'PY'
+          src = open('scripts/extract_red.py').read()
+          a = "                ftid = find_fom(d, sig)\n"
+          assert a in src
+          src = src.replace(a, a + "                if numero == '17056': print('DBG', d, sig, ftid, ftid and fom_by_trip_id[ftid]['stops'], stops, ftid and fom_is_piece(fom_by_trip_id[ftid]['stops'], stops))\n")
+          b = "    for t in fom_trains:\n        if t[\"bus\"]:"
+          assert b in src
+          src = src.replace(b, "    for t in fom_trains:\n        if '17056' in t['trip_id'] or '30556' in t['trip_id']: print('FOM', t['date'], t['trip_id'], t.get('line'), t['stops'])\n        if t[\"bus\"]:")
+          open('scripts/extract_red_dbg.py', 'w').write(src)
+          PY
+          python scripts/extract_red_dbg.py --fomento feeds/fomento.zip --avld feeds/avld.zip | grep -E '^(DBG|FOM)' | sort | head -60
       - uses: actions/upload-artifact@v4
         with:
-          name: feeds
+          name: feeds2
           path: feeds/
