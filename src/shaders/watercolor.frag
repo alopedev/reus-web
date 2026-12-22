@@ -15,24 +15,6 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x), mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x), f.y); }
 float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
 float sdRR(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
-vec3 sky(vec2 w, float t){
-  float hy = clamp((w.y-hor)/(1.-hor),0.,1.);
-  vec3 s = mix(skyHor, skyTop, pow(hy,.75));
-  s = mix(s, s*.88, fbm(w*vec2(2.2,1.6)+vec2(t*.02,0.))*.75);
-  vec2 d = (w - sunPos)*vec2(waspect,1.);
-  float rr = length(d) + (fbm(d*10.+t)-.5)*.02;
-  // the weather at home (wx: 0 fair, 1 overcast, 2 rain, 3 fog): anything but fair greys the sky into bands of
-  // cloud, in the light of the hour, and hides the sun
-  float ov = step(.5, wx);
-  vec3 grey = vec3(dot(s, vec3(.3,.5,.2)))*vec3(.92,.94,1.)*.92;
-  vec3 cl = mix(grey, grey*.78, smoothstep(.45,.75,fbm(w*vec2(1.6,4.)+vec2(t*.01,0.)))*.6);
-  s = mix(s, cl, ov*.85);
-  // the disc: a falling edge, written 1 - smoothstep (smoothstep(.09,.08,…) is undefined in GLSL). An overcast sky
-  // (wx 1) veils it, paler and softer behind the clouds (25-11, A of three: Reus overcast hid the sun on Àlex's iPhone);
-  // rain and fog still hide it
-  float veil = ov*(1. - step(1.5, wx));
-  return mix(s, mix(sunCol, cl*1.15 + .08, veil*.25), (1. - smoothstep(.08 - veil*.01, .09 + veil*.025, rr))*sunA*(1. - ov + veil*.75));
-}
 // what the window shows, before it becomes paint
 float ring(float sd, float w){ return 1. - smoothstep(0., w, abs(sd)); }
 // the landscape painted along the brush (Àlex 08-11, idea 1 C: marked strokes) --------------------------------------
@@ -42,7 +24,7 @@ vec2 brushDir(vec2 s, vec2 w, out vec4 dd){
   dd = texture2D(tDir, s);
   if(dd.a < .5){
     vec2 F = normalize(vec2(1., (fbm(w*vec2(1.5,2.5)+5.)-.5)*.6));
-    vec2 d = (w - sunPos)*vec2(waspect,1.); vec2 round = normalize(vec2(-d.y, d.x)); F = normalize(mix(F, round*sign(dot(round,F)+1e-4), (1. - smoothstep(.12,.45,length(d)))));
+    vec2 d = (w - sunPos)*vec2(waspect,1.); vec2 round = normalize(vec2(-d.y, d.x)); F = normalize(mix(F, round*sign(dot(round,F)+1e-4), .25*(1. - smoothstep(.06,.2,length(d)))));
     return F;
   }
   float a = atan(dd.g*2.-1., dd.r*2.-1.)*.5;
@@ -141,32 +123,25 @@ vec4 brushed(vec2 s, vec2 w, out vec3 strokeCol, out float strokeK, out float st
 // --------------------------------------------------------------------------------------------------------------
 vec3 outside(vec2 w, float t, out float e, out float pen){
   vec2 wo = vec2(fbm(w*vec2(7.,5.)+t*1.7), fbm(w*vec2(6.,8.)-t*1.3)) - .5;
-  vec2 s = w + wo*.006;
+  vec2 s = w + wo*.004;
   vec3 sCol; float sK = 0., sRim = 0.;
   vec4 k = brushed(s, w, sCol, sK, sRim);
-  float a = smoothstep(.3,.7,k.a);
+  float land = texture2D(tDir, s).a;
   vec3 obj = k.rgb/max(k.a,.001);
-  obj = mix(obj, mix(obj, sCol, .85), sK);
-  obj *= 1. - .2*sRim;
-  float lum = dot(obj, vec3(.299,.587,.114));
-  obj = mix(vec3(lum), obj, .8); obj = mix(obj, vec3(1.), .1);
+  // the loose strokes over the land carry their own colour, a little lighter or darker, with a rim where they dried
+  obj = mix(obj, mix(obj, sCol, .7), sK);
+  obj *= 1. - .07*sRim*(1. - smoothstep(.4, .9, texture2D(tDir, s).b));   // the dried rims, lost on the blurred verge
   vec2 px = 1./res;
   vec4 bl = (texture2D(tScene,s+vec2(4.,1.)*px)+texture2D(tScene,s-vec2(4.,1.)*px)+texture2D(tScene,s+vec2(-1.,4.)*px)+texture2D(tScene,s-vec2(-1.,4.)*px))*.25;
-  e = smoothstep(.06,.35,length(k-bl)); pen = smoothstep(.55,1.,e)*.2;
-  // under a grey sky the land loses colour too; fog is a haze that thickens towards the horizon and softens the
-  // pen lines, which would otherwise show through it; its colour is the horizon's at that hour (grey by day, dark
-  // blue at night)
-  float ov = step(.5, wx);
-  obj = mix(obj, mix(vec3(dot(obj, vec3(.299,.587,.114))), obj, .65)*.9, ov);
-  vec3 c = mix(sky(w,t), obj, a);
+  e = smoothstep(.06,.35,length(k-bl))*land; pen = smoothstep(.55,1.,e)*.15;
+  vec3 c = obj;
   {
     vec4 dd; vec2 F = brushDir(s, w, dd);
     vec3 st = skyStrokes(s*res, F, 30.*res.y/400.);
-    float amp = .8*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
-    c *= mix(1., mix(1., .93 + .12*st.y, amp), st.x*(1. - a));
-    c *= 1. - .08*amp*st.z*st.x*(1. - a);
+    float amp = .7*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
+    c *= mix(1., mix(1., .95 + .09*st.y, amp), st.x*(1. - land));
+    c *= 1. - .06*amp*st.z*st.x*(1. - land);
   }
-  if(wx > 2.5){ vec3 haze = mix(vec3(dot(skyHor, vec3(.3,.5,.2))), skyHor, .35); c = mix(c, haze, clamp(exp(-abs(w.y-hor)*3.2)*.85 + .25, 0., .92)); e *= .35; pen *= .35; }
   return c;
 }
 
@@ -230,8 +205,13 @@ void main(){
     if(vaho > .5){
       float wp = texture2D(tWipe, w).r;
       vec2 m = vec2(w.x*waspect, w.y);
-      float d = mix(wx > 1.5 ? .78 : .64, .92, aliento)*(.82 + .36*fbm(m*7. + 2.));
-      float speck = step(.8, noise(m*260.))*.25;                    // the beads of the mist
+      // thickest low down and in the corners, where the warm air of the carriage doesn't reach, thin across the middle
+      // of the pane; a breath covers it all
+      float rimD = min(min(w.x, 1. - w.x)*waspect, min(w.y*1.6, 1. - w.y));
+      float lowM = max(1. - smoothstep(0., .22, rimD), 1. - smoothstep(0., .3, w.y));
+      float prof = mix(mix(.3, .9, lowM), 1., aliento);
+      float d = mix(wx > 1.5 ? .8 : .66, .92, aliento)*prof*(.8 + .4*fbm(m*5. + 2.));
+      float speck = step(.86, noise(m*420.))*.1*lowM;               // the beads of the mist, where it is thick
       vec3 mist = mix(vec3(dot(skyHor, vec3(.3,.5,.2))), skyHor, .4)*.92 + .1;
       float k = d*(1. - wp);
       col = mix(col, mist, k*(.88 + speck));
@@ -304,7 +284,7 @@ void main(){
   float front = wet*(1.-wet)*4.;
   vec3 A = 1. - col;
   A *= .86 + .3*fbm(uv*vec2(3.5,2.5)*vec2(aspect,1.)+11.);
-  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead?.35:.18)*smoothstep(.1,.6,dot(A,vec3(.333)));
+  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead?.1:.18)*smoothstep(.1,.6,dot(A,vec3(.333)));
   A *= 1. + edge*.4;
   A *= mix(.25, 1., wet) * (1. + front*.9) * step(.001, wet+front);
   vec3 paper = vec3(.94,.93,.90) * (.965 + .06*fbm(uv*sres*.09));

@@ -17,11 +17,11 @@ float ring(float sd, float w){ return 1. - smoothstep(0., w, abs(sd)); }
 // grid shows its squares when lit)
 float tooth(vec2 q){
   mat2 r1 = mat2(.8, .6, -.6, .8), r2 = mat2(.38, -.92, .92, .38);
-  return .5 + 2.*(.4*noise(q*55.) + .3*noise(r1*q*110. + 7.) + .15*noise(r2*q*220. + 1.) + .15*noise(r2*q*14. + 3.) - .5);   // spread like a scanned sheet's
+  return .5 + 1.35*(.4*noise(q*55.) + .3*noise(r1*q*110. + 7.) + .15*noise(r2*q*220. + 1.) + .15*noise(r2*q*14. + 3.) - .5);   // spread like a scanned sheet's
 }
 void main(){
-  vec2 uv = vUv, P = uv*vec2(aspect, 1.), q = P*1.7;
-  float e = 1.5/1024., h = tooth(q);
+  vec2 uv = vUv, P = uv*vec2(aspect, 1.), q = P*3.1;
+  float e = 1./1024., h = tooth(q);
   float hx = tooth(q + vec2(e, 0.)) - tooth(q - vec2(e, 0.)), hy = tooth(q + vec2(0., e)) - tooth(q - vec2(0., e));
   float k = 1. - (.5 - h)*.26;                                      // pigment settles in the tooth's pits
   // broad washes across the wall, as if laid in six strokes from the top, darker where two overlap, with back-runs
