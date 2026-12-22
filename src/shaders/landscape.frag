@@ -384,11 +384,18 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   // the shadow on the ground, a cool glaze away from the sun: short at noon, long and sideways when it is low
   float h = k == 2 ? 10. : k == 3 ? 9. : k == 4 ? 2.8 : 3.5;
   float len = (.3 + 2.2*LOW*LOW)*h;
+  // nothing of this tree here, nor of its shadow (whose noisy edge reaches 1.8 times its ellipse; 22-12)
+  float crownX = (k == 2 ? 7.5 : k == 0 ? 5.2 : 4.4)*sz + 3.*pm, lowY = -1.2*sz - 3.*pm;
+  bool inShadow = abs(p.x) < 1.5*len + 4.5*sz + 8.*pm && p.y > lowY && p.y < sz + 8.*pm;
+  bool inTree = abs(p.x) < crownX && p.y > lowY && p.y < (h + 2.5)*sz + 3.*pm;
+  if(!inShadow && !inTree) return;
   vec2 sc = vec2(-SIDE*len*.55, -.15*sz);
   float shw = (k == 3 ? 1. : k == 2 ? 2.6 : 2.2)*sz;
   float sh = sdEllipse(p - sc, vec2(shw + len*.5, .45*sz)) + (noise(p*vec2(.5, 1.5)/sz + r*11.) - .5)*.7*sz;
   float shc = cover(sh, pm, 2.)*.32*(1. - step(.5, wx)*.7)*(1. - moon*.6);
   col = mix(col, col*SHADE/max(dot(SHADE, vec3(.33)), .01)*.68, shc);
+  // nothing more of this tree here, its trunk, crown or soft edge: most of the pixels a row looks at (22-12)
+  if(!inTree) return;
   // detail the brush can still make at this size: none on a tree a few pixels high, where it would only flicker
   float fd = 1. - smoothstep(.06, .25, pm/sz);
   // the trunk

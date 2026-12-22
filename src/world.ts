@@ -1,3 +1,4 @@
+import { passes } from './pases';
 import { Color, ColorManagement, HalfFloatType, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { daylight, type Hour } from './light';
 import { PHONE } from './phone';
@@ -130,7 +131,8 @@ export function build3D(): World | null {
     const k = s * .8 * (STACKED.matches ? 2 : 1);
     const rw = Math.max(2, Math.round(r.width*k)), rh = Math.max(2, Math.round(r.height*k));
     grain = rw / Math.max(1, r.width);
-    rt.setSize(rw, rh); U.res.value.set(rw, rh); dirRT.setSize(rw, rh);
+    const pass = passes(rw, rh);
+    rt.setSize(...pass.colour); U.res.value.set(rw, rh); dirRT.setSize(...pass.dir);
     const wa = r.width/Math.max(1,r.height); U.waspect.value = wa;
     // the wall is painted again only if it changed: a resize that leaves the screen, the window and the board as they
     // were (the arrows' own, a toolbar's, a ResizeObserver's) would cost a whole watercolour pass for nothing (30-10)
