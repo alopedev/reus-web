@@ -20,21 +20,24 @@ jobs:
       - run: python scripts/extract_trains.py
       - run: |
           git show origin/main:scripts/extract_red.py > scripts/extract_red_main.py
-          PYTHONHASHSEED=0 python scripts/extract_red_main.py --fomento feeds/fomento.zip --avld feeds/avld.zip
-          cp data/red.json /tmp/red-main.json
-          PYTHONHASHSEED=0 python scripts/extract_red.py --fomento feeds/fomento.zip --avld feeds/avld.zip
-      - run: python scripts/check_datos.py
-      - run: python scripts/check_datos.py --rodalies
-      - run: |
-          python - <<'PY'
-          import json
+          mkdir -p /tmp/out
+          for seed in 1 2 3 4 5 6 7 8; do
+            for v in main branch; do
+              f=scripts/extract_red.py; [ $v = main ] && f=scripts/extract_red_main.py
+              PYTHONHASHSEED=$seed python $f --fomento feeds/fomento.zip --avld feeds/avld.zip > /dev/null 2>&1
+              cp data/red.json /tmp/out/$v-$seed.json
+              echo "RESULT seed $seed $v: $(python scripts/check_datos.py 2>&1 | grep -E '^(OK|FAIL)|paridad' | tr '\n' ' ')"
+            done
+            python - $seed <<'PY'
+          import json, sys
+          seed = sys.argv[1]
           def days(path):
               d = json.load(open(path)); T = d['trenes']
               return {day: {(T[i]['p'], json.dumps(T[i]['s'])): T[i]['n'] for i in idx} for day, idx in d['dias'].items()}
-          a, b = days('/tmp/red-main.json'), days('data/red.json')
+          a, b = days(f'/tmp/out/main-{seed}.json'), days(f'/tmp/out/branch-{seed}.json')
           for day in sorted(set(a) | set(b)):
               gone = set(a.get(day, {})) - set(b.get(day, {})); new = set(b.get(day, {})) - set(a.get(day, {}))
-              print(day, 'main', len(a.get(day, {})), 'branch', len(b.get(day, {})))
-              for k in sorted(gone): print('   -', a[day][k], k[0], k[1][:160])
-              for k in sorted(new): print('   +', b[day][k], k[0], k[1][:160])
+              for k in sorted(gone): print('DIFF', seed, day, '-', a[day][k], k[0], k[1][:120])
+              for k in sorted(new): print('DIFF', seed, day, '+', b[day][k], k[0], k[1][:120])
           PY
+          done
