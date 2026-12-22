@@ -294,6 +294,20 @@ void ground(vec2 w, float pw){
   } else {                                                          // hazel orchard: earth kept clean under the bushes
     alb = mix(earth, vec3(.7, .6, .45), .4)*(.97 + .06*n);
   }
+  // close to the track, the earth itself: clods with a lit top and a shadow under, a pale stone here and there, a
+  // tuft of dry grass; gone where they would be smaller than a few pixels (an empty field reads as a painted floor)
+  float near = 1. - smoothstep(.04, .12, pm);
+  if(near > 0. && kind < 4.5){
+    vec2 cq = vec2(X/1.3, z/.75) + .35*vec2(noise(vec2(X, z)*1.7), noise(vec2(z, X)*1.7));
+    vec2 ci = floor(cq), cf = fract(cq) - .5;
+    float ch = hash(vec2(mod(ci.x, P/1.3), ci.y));
+    float cd = length(cf*vec2(1., 1.3) - (vec2(ch, fract(ch*7.)) - .5)*.45) + (noise(vec2(X, z)*5.) - .5)*.12;
+    float clod = (1. - smoothstep(.12, .24, cd*(.8 + .5*fract(ch*13.))))*step(.62, ch);
+    alb *= 1. - near*clod*(.12 + .1*step(.5, cf.y - (fract(ch*7.) - .5)*.4)) + near*clod*.08*step(cf.y, -.05);
+    alb = mix(alb, vec3(.88, .84, .76), near*step(.965, ch)*(1. - smoothstep(.1, .2, cd))*.8);
+    float tuft = smoothstep(.72, .8, pfbm(vec2(X/1.6, z/1.1), P/1.6));
+    alb = mix(alb, vec3(.66, .6, .4), near*tuft*.5*(kind < .5 || kind > 1.5 && kind < 2.5 ? 1. : .3));
+  }
   // the plot's wash, uneven and darker at its dried edges; a dry-stone bank at the front of each band, lit on top
   alb *= .93 + .14*pfbm(vec2(X/11., z/5.) + pl.y*7., P/11.);
   float edge = 1. - smoothstep(0., max(pm*2.5, 1.2), pl.z);
@@ -413,7 +427,9 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   if(k == 4) tk = min(tk, min(sdSeg(p, vec2(0.), vec2(-.8*sz, th)), sdSeg(p, vec2(0.), vec2(.7*sz, th))) - tw*.6);
   if(k == 2) tk = min(tk, sdSeg(p, vec2(lean, th*.85), vec2(lean + 1.5*sz*(r > .5 ? 1. : -1.), th*1.03)) - tw*.45);
   tk += (noise(p*4.) - .5)*.05*sz;
-  float tl = step(0., (p.x - lean*clamp(p.y/th, 0., 1.))*SIDE);
+  // round, not two flat halves: the light turns across the trunk, dark at its foot and under the crown
+  float across = (p.x - lean*clamp(p.y/th, 0., 1.))/max(tw, 1e-4);
+  float tl = smoothstep(-.7, .9, across*SIDE)*(1. - .5*smoothstep(th*.7, th*1.05, p.y))*smoothstep(-.2*sz, .6*sz, p.y);
   // olive bark grey and furrowed along the twist of the trunk, the others browner
   vec3 bk = k == 0 ? vec3(.46, .42, .37) : BARK;
   float furrow = smoothstep(.55, .8, noise(vec2((p.x - lean*clamp(p.y/th, 0., 1.))*6./sz, p.y*.8/sz) + r*5.));
@@ -461,6 +477,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
     }
     dabL = clamp(dabL/max(dw, 1e-4), -1., 1.);
     d = mix(d, max(d - .15*sz, dabS + (noise(p*3./sz + r*3.) - .5)*.3*sz + (noise(p*9./sz + r) - .5)*.14*sz), fd);
+    d += (noise(p*14./sz + r*9.) - .5)*.16*sz*fd;                  // the outline frayed into sprigs of leaves
   }
   float cv = cover(d, pm, .5);
   vec3 alb = k == 0 ? OLIVE : k == 1 ? CAROB : k == 2 ? PINE : k == 4 ? HAZEL : CYPRESS;
@@ -474,6 +491,13 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   float kk = smoothstep(-.1 - soft, -.1 + soft, L);
   vec3 c = lit(alb, mix(kk*.82 + .18, .3 + .3*kk, step(.5, wx)));   // under a grey sky, hardly a sunny side
   c *= 1. - .14*fd*smoothstep(.62, .7, noise(p*1.3/sz + r*3.))*(1. - kk);      // pockets of deep shade
+  // close up, the leaves themselves: a broken grain of small touches inside each dab, and on an olive the silver of
+  // their undersides catching the light on the sunny side (a crown laid flat reads as cut paper; 22-12)
+  if(fd > 0. && k != 3){
+    float g = .65*noise(p*6.5/sz + r*4.) + .35*noise(mat2(.8, .6, -.6, .8)*p*12./sz + r*2.);
+    c *= mix(1., .8 + .4*g, fd*(.45 + .55*kk));
+    if(k == 0) c = mix(c, lit(vec3(.74, .76, .7), 1.), fd*kk*smoothstep(.6, .76, g)*.45*(1. - step(.5, wx)*.6));
+  }
   c *= 1. - .22*rim(d, .3*sz)*fd - .1*rim(d, .3*sz);                                     // the wet edge dried darker
   c = aerial(c, z);
   vec2 dd = k == 3 ? vec2(0., 1.) : vec2(-cpx.y, cpx.x) + vec2(.0001, 0.);

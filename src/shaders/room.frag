@@ -17,13 +17,13 @@ float ring(float sd, float w){ return 1. - smoothstep(0., w, abs(sd)); }
 // grid shows its squares when lit)
 float tooth(vec2 q){
   mat2 r1 = mat2(.8, .6, -.6, .8), r2 = mat2(.38, -.92, .92, .38);
-  return .5 + 1.35*(.4*noise(q*55.) + .3*noise(r1*q*110. + 7.) + .15*noise(r2*q*220. + 1.) + .15*noise(r2*q*14. + 3.) - .5);   // spread like a scanned sheet's
+  return .5 + 2.*(.4*noise(q*55.) + .3*noise(r1*q*110. + 7.) + .15*noise(r2*q*220. + 1.) + .15*noise(r2*q*14. + 3.) - .5);   // spread like a scanned sheet's
 }
 void main(){
-  vec2 uv = vUv, P = uv*vec2(aspect, 1.), q = P*3.1;
-  float e = 1./1024., h = tooth(q);
+  vec2 uv = vUv, P = uv*vec2(aspect, 1.), q = P*1.7;
+  float e = 1.5/1024., h = tooth(q);
   float hx = tooth(q + vec2(e, 0.)) - tooth(q - vec2(e, 0.)), hy = tooth(q + vec2(0., e)) - tooth(q - vec2(0., e));
-  float k = 1. - (.5 - h)*.13;                                      // pigment settles in the tooth's pits
+  float k = 1. - (.5 - h)*.26;                                      // pigment settles in the tooth's pits
   // broad washes across the wall, as if laid in six strokes from the top, darker where two overlap, with back-runs
   float yy = uv.y + (fbm(vec2(uv.x*2.5, uv.y*3.) + 2.) - .5)*.05;
   float band = floor(yy*6.), fb = fract(yy*6.);
@@ -40,7 +40,7 @@ void main(){
   vec2 sp = vec2(mix(win.x, win.z, sunS.x), mix(win.y, win.w, sunS.y));
   vec2 Ls = normalize((sp - wc)*vec2(aspect, 1.) + vec2(.0001));
   float lit = clamp(-(hx*Ls.x + hy*Ls.y)*3., -1., 1.);
-  gl_FragColor = vec4(k*(1. + lit*.25*sunS.z) - .5, .5 + lit*.05*sunS.z, 0., 1.);
+  gl_FragColor = vec4(k*(1. + lit*.45*sunS.z) - .5, .5 + lit*.09*sunS.z, 0., 1.);
 }
 #else
 // which way the brush runs at each point: along the edges of the carriage's colours (their structure tensor) where
@@ -113,7 +113,7 @@ void main(){
   strokes(q, F, G, cs*.8, .5, col, c2, k2, r2);
   float k = max(k1, k2), rim = max(r1*k1, r2*k2);
   col = mix(col, mix(col, mix(c1, c2, step(k1, k2*.9)), .7), k);
-  col *= 1. - .05*rim;                                  // lightly: heavier, the rims lined up along the wall's wash into contour lines (22-12)
+  col *= 1. - .14*rim;
   gl_FragColor = vec4(col, max(e, .25*rim));
 }
 #endif
