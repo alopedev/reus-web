@@ -572,7 +572,7 @@ void trees(vec2 w, float pw){
         // an old grove is never a perfect grid: trees missing in patches, others replanted out of line, and the
         // nearest rows as full as the far ones so the field in front is not left empty (22-12)
         float gap = smoothstep(.38, .52, pfbm(vec2(Xc/90., fi*3.7), P/90.));
-        if(h1 < (i > 11 ? .4 : i > 8 ? .6 : i > 6 ? .8 : .9)*mix(.55, 1., gap) && pl.z > 3.) k = 0;
+        if(h1 < (i > 11 ? .32 : i > 8 ? .5 : i > 6 ? .8 : .9)*mix(.4, 1., gap) && pl.z > 3.) k = 0;
         jit = .32; sz = .72 + .5*h3*h3 + .1*h2;
       }
       else if(pl.x > 4.5){ if(h1 < (i > 11 ? .25 : i > 8 ? .45 : .9) && pl.z > 2.) k = 4; jit = .1; sz = .8 + .15*h3; }
