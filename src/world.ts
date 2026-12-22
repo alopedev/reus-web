@@ -1,4 +1,4 @@
-import { Color, ColorManagement, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { Color, ColorManagement, HalfFloatType, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { daylight, type Hour } from './light';
 import { PHONE } from './phone';
 import type { Weather } from './weather';
@@ -52,7 +52,9 @@ export function build3D(): World | null {
 
 
   const rt = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter});
-  const dirRT = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:NearestFilter, magFilter:NearestFilter});
+  // half floats: the depth in its third channel sets how far each loose stroke has travelled, and in 8 bits its steps
+  // scattered the strokes into grit (22-12)
+  const dirRT = new WebGLRenderTarget(2, 2, {format:RGBAFormat, type:HalfFloatType, minFilter:NearestFilter, magFilter:NearestFilter});
   const post = new ShaderMaterial({
     uniforms:{ tScene:{value:rt.texture}, res:{value:new Vector2(1,1)}, sres:{value:new Vector2(1,1)}, tq:{value:0}, reveal:{value:1},
       skyTop:{value:new Vector3()}, skyHor:{value:new Vector3()}, sunCol:{value:new Vector3()}, sunPos:{value:new Vector2()}, sunA:{value:.85},

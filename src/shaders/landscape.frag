@@ -54,10 +54,13 @@ vec3 aerial(vec3 c, float z){ return mix(c, HAZE, 1. - exp(-z/HAZEZ)); }
 // --------------------------------------------------------------------------------------------------------- glazes
 // the picture as it is painted, and (DIR_PASS) which way the brush ran over the last thing laid at each point
 vec3 col; vec4 dirOut;
+// 1 where the watercolour pass may lay its loose strokes over the thing; .7 on what runs through every depth (the
+// fields, the verge), where a stroke can't travel at one speed and would break into grit
+float STROKES = 1.;
 // a glaze: a shape's coverage cov, its colour; the brush's direction there (in pixels) and the thing's depth
 void lay(float cov, vec3 c, vec2 d, float z){
   col = mix(col, c, cov);
-  if(cov > .5){ float a = atan(d.y, d.x); dirOut = vec4(vec2(cos(2.*a), sin(2.*a))*.5 + .5, sqrt(clamp(3./z, 0., 1.)), 1.); }
+  if(cov > .5){ float a = atan(d.y, d.x); dirOut = vec4(vec2(cos(2.*a), sin(2.*a))*.5 + .5, sqrt(clamp(3./z, 0., 1.)), STROKES); }
 }
 // how much of a shape covers this point from its signed distance sd (negative inside) and the pixel's size pw in the
 // same units: a hard edge is a pixel wide, a soft one (wet into wet) wider
@@ -126,9 +129,10 @@ vec3 skyPaint(vec2 w){
   float r = length(d) + (fbm(d*14. + 2.) - .5)*.008;
   float veil = ov*(1. - step(1.5, wx));
   float show = sunA*(1. - ov + veil*.75);
-  float disc = 1. - smoothstep(.058 - veil*.01, .066 + veil*.03, r);
-  s = mix(s, mix(s, vec3(1., .98, .93), .55)*mix(vec3(1.), sunCol, .12), exp(-r*9.)*.7*show*(1. - moon*.55)*(1. - veil*.6));
-  vec3 face = moon > .5 ? vec3(.93, .93, .88)*(1. - .07*smoothstep(.45, .7, fbm(d*40.))) : mix(vec3(1., .99, .95), sunCol, .2);
+  float rad = moon > .5 ? .042 : .058;
+  float disc = 1. - smoothstep(rad - .004 - veil*.01, rad + .004 + veil*.03, r);
+  s = mix(s, mix(s, vec3(1., .98, .93), .55)*mix(vec3(1.), sunCol, .12), (exp(-r*7.)*.75 + exp(-r*22.)*.25)*show*(1. - moon*.6)*(1. - veil*.6));
+  vec3 face = moon > .5 ? vec3(.86, .89, .92)*(1. - .1*smoothstep(.4, .7, fbm(d*55.))) : mix(vec3(.99, .98, .95), sunCol, .08);
   s = mix(s, mix(face, s*1.1 + .05, veil*.3), disc*show);
   // stars at night: a few specks of white flicked off the brush, none near the moon or the horizon
   if(moon > .5 && wx < .5){
@@ -202,6 +206,9 @@ void sea(vec2 w, float pw){
   c = mix(c, shallow, smoothstep(.72, .98, ts + (bands - .5)*.15));
   c = mix(c, c*skyTop/max(dot(skyTop, vec3(.33)), .01)*.5 + c*.5, .45);   // the hour's light on the water
   c = mix(c, HAZE, (1. - smoothstep(0., .3, ts))*.4);
+  // seen from the land, a few km off, the sea is barely darker than the sky over it
+  c = mix(c, mix(skyHor, vec3(dot(skyHor, vec3(.3, .5, .2))), .3)*.9, .5);
+  c = mix(vec3(dot(c, vec3(.3, .5, .2))), c, .75);
   c *= 1. - .16*(1. - smoothstep(.0, .06, ts))*smoothstep(.0, .01, ts);
   // the swell: rows of short dashes laid flat with a nearly dry brush, as long on the paper far as near, packed
   // tighter towards the horizon; each row at its own depth, so it travels past at its own speed
@@ -219,7 +226,7 @@ void sea(vec2 w, float pw){
   float dv = abs(fract(fv) - .5 - (h2 - .5)*.3);
   float dash = on*(1. - smoothstep(dl*.6, dl, du))*(1. - smoothstep(.12, .28, dv))*smoothstep(.0, .08, ts);
   vec3 lightW = mix(c, skyHor*1.04, .65), darkW = c*.82;
-  c = mix(c, h3 > .35 ? lightW : darkW, dash*(1. - .4*step(.5, wx)));
+  c = mix(c, h3 > .35 ? lightW : darkW, dash*(.45 + .5*path)*(1. - .4*step(.5, wx)));
   // the glitter under the sun (or the moon): those dashes left as bare paper
   vec3 gl = moon > .5 ? vec3(.86, .88, .9) : mix(vec3(1., .98, .92), sunCol, .25);
   c = mix(c, gl, dash*path*.95);
@@ -306,7 +313,12 @@ void ground(vec2 w, float pw){
   sand *= 1. - .14*smoothstep(SHORE - 6., SHORE - 1., z);
   c = mix(c, sand, beach);
   c = aerial(c, z);
-  lay(cover((w.y - sb)/T2, pw, 1.), c, vec2(1., 0.), z);
+  // the brush follows the rows of the groves and vineyards, which run away from the track to a point on the horizon
+  // straight ahead; the ploughed and the wheat along the furrows
+  vec2 rows = vec2((w.x - .5)*res.x, (w.y - hor)*res.y);
+  STROKES = .7;
+  lay(cover((w.y - sb)/T2, pw, 1.), c, kind < 1.5 ? rows : vec2(1., 0.), z);
+  STROKES = 1.;
 }
 
 // trees, rows of them at set depths, far to near, each with its shadow on the ground
@@ -346,7 +358,7 @@ vec2 crown(int k, vec2 p, float r, float sz, vec2 Ldir, out vec2 cen, out float 
     lt /= max(best, 1e-4);
     if(k == 2) d = max(d, -(p.y - (cen.y - 1.1*sz)) - .15*sz);
     float fr = k == 0 ? 1.6 : k == 4 ? 1.9 : 1.3;
-    d += (pfbm(vec2(p.x*fr + r*40., p.y*fr), 1e4) - .5)*(k == 0 ? 1.2 : .9)*sz;
+    d += (pfbm(vec2(p.x*fr + r*40., p.y*fr), 1e4) - .5)*(k == 0 ? .75 : .7)*sz;
     
   } else if(k == 1){                                                // carob: a dark dome down to the ground
     cen = vec2(0., 2.5)*sz;
@@ -364,7 +376,7 @@ vec2 crown(int k, vec2 p, float r, float sz, vec2 Ldir, out vec2 cen, out float 
   return vec2(d, lt);
 }
 
-const vec3 OLIVE = vec3(.6, .64, .5), CAROB = vec3(.3, .42, .24), PINE = vec3(.33, .46, .27), CYPRESS = vec3(.2, .3, .22), HAZEL = vec3(.5, .56, .34);
+const vec3 OLIVE = vec3(.58, .6, .5), CAROB = vec3(.3, .42, .24), PINE = vec3(.33, .46, .27), CYPRESS = vec3(.2, .3, .22), HAZEL = vec3(.5, .56, .34);
 const vec3 BARK = vec3(.33, .27, .23);
 
 void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
@@ -400,6 +412,24 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   float furrow = smoothstep(.55, .8, noise(vec2((p.x - lean*clamp(p.y/th, 0., 1.))*6./sz, p.y*.8/sz) + r*5.));
   vec3 bark = lit(bk*(1. - .35*furrow*fd), tl*.75 + .1);
   lay(cover(tk, pm, .3), aerial(bark, z), vec2(0., 1.), z);
+  // a hazel in December: bare, a fan of grey stems from the ground, their twigs a purple-grey haze at the top, laid
+  // with a nearly dry brush
+  if(k == 4){
+    float tdist = 1e3;
+    for(int i = 0; i < 7; i++){
+      float fi = float(i), hb = hash1(r*9. + fi*1.3), hc = hash1(r*4. + fi*2.1);
+      vec2 a0 = vec2((fi - 3.)*.08*sz, 0.), a1 = vec2((fi - 3.)*(.42 + .2*hb)*sz, (2.2 + .7*hc)*sz);
+      tdist = min(tdist, sdSeg(p, a0, a1) - mix(.05, .018, clamp(p.y/(2.6*sz), 0., 1.))*sz);
+      vec2 m = mix(a0, a1, .55 + .2*hb);
+      tdist = min(tdist, sdSeg(p, m, m + vec2((hb - .5)*1.2*sz, (.6 + .4*hc)*sz)) - .014*sz);
+    }
+    vec2 cc = vec2(0., 2.1*sz);
+    float haze = sdEllipse(p - cc, vec2(1.9, 1.)*sz) + (noise(p*2.5/sz + r*7.) - .5)*.6*sz;
+    vec3 tw = lit(vec3(.5, .44, .44), .6);
+    lay(cover(haze, pm, 6.)*.32*smoothstep(.6*sz, 1.6*sz, p.y), aerial(mix(tw, HAZE, .3), z), vec2(0., 1.), z);
+    lay(cover(tdist, pm, .3)*mix(.85, .5, 1. - fd), aerial(lit(vec3(.4, .35, .34), tl*.6 + .25), z), vec2(0., 1.), z);
+    return;
+  }
   // the crown: each clump lit on its sunny top, a cool shade under it, a few deep pockets; the line between light
   // and shade wet in places, sharp in others; the edge broken where the brush ran dry
   vec2 cen; float holes;
@@ -415,7 +445,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
       vec2 id = id0 + vec2(float(i), float(j));
       float h = hash(id + r*31.), h2 = hash(id.yx + r*17.);
       vec2 c = (id + .5 + (vec2(h, h2) - .5)*.85)*cs;
-      if(hash(id + r*7. + 2.3) < .14) continue;                     // a gap
+      if(hash(id + r*7. + 2.3) < .06) continue;                     // a gap
       float rr = cs*(.56 + .26*hash(id + 3.7));
       float e = length((p - c)*vec2(1., k == 2 ? 1.6 : 1.2)) - rr;
       float wt = exp(-max(e, -.5*rr)/rr*4.);
@@ -432,7 +462,7 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   // in places (the soft part of the smoothstep) and hard in others
   float wet = pfbm(p*.75/sz + r*7., 1e4), wet2 = noise(p*2.2/sz + r*5.);
   vec2 v = (p - cen)/vec2(2.6, 1.6)/sz;
-  float L = mix(.55, .3, fd)*cr.y + .45*(.8*v.y + .4*v.x*SIDE) + .7*dabL*fd + (wet - .5)*mix(.35, .3, fd) + (wet2 - .5)*.25*fd;
+  float L = mix(.55, .3, fd)*cr.y + mix(.45, .22, fd)*(.8*v.y + .4*v.x*SIDE) + .75*dabL*fd + (wet - .5)*mix(.35, .3, fd) + (wet2 - .5)*.08*fd;
   float soft = mix(.015, .14, smoothstep(.45, .8, noise(p*.6/sz + r)));
   float kk = smoothstep(-.1 - soft, -.1 + soft, L);
   vec3 c = lit(alb, kk*.82 + .18);
@@ -466,7 +496,7 @@ void masia(vec2 p, float r, float z, float pm){
 void trees(vec2 w, float pw){
   float a = A(w), b = B(w);
   // rows from the shore to the nearest, far to near
-  for(int i = 0; i < 12; i++){
+  for(int i = 0; i < 13; i++){
     float fi = float(i);
     float z = 215.*pow(.78, fi);
     float gy = landY(z);
@@ -495,8 +525,8 @@ void trees(vec2 w, float pw){
       if(j*j > 1) continue;
       int k = -1; float sz = .85 + .3*h3, jit = .5;
       if(z > SHORE - 40.){ if(h1 < .5) k = 2; else if(h1 < .56) k = 3; }
-      else if(pl.x < .5){ if(h1 < (i > 8 ? .35 : i > 6 ? .7 : .93) && pl.z > 3.) k = 0; jit = .12; }
-      else if(pl.x > 4.5){ if(h1 < (i > 8 ? .4 : .9) && pl.z > 2.) k = 4; jit = .1; sz = .8 + .15*h3; }
+      else if(pl.x < .5){ if(h1 < (i > 11 ? .22 : i > 8 ? .42 : i > 6 ? .75 : .93) && pl.z > 3.) k = 0; jit = .12; }
+      else if(pl.x > 4.5){ if(h1 < (i > 11 ? .25 : i > 8 ? .45 : .9) && pl.z > 2.) k = 4; jit = .1; sz = .8 + .15*h3; }
       else if(pl.x > 3.5){ if(h1 < .1) k = 1; else if(h1 < .16) k = 2; }
       else if(h1 < .025 && pl.z < 6.) k = 1;
       if(k < 0) continue;
@@ -526,7 +556,26 @@ void bank(vec2 w, float pw){
   float top = smoothstep(-.05, 0., w.y - edge - tips);
   c = lit(c, .45 + .5*smoothstep(-.07, 0., w.y - edge - tips));
   c *= 1. - .4*(1. - smoothstep(0., edge*.8, w.y));
+  STROKES = .7;
   lay(cover((w.y - edge - tips)/T2, pw, 6.), c, vec2(1., 0.), z);
+  STROKES = 1.;
+}
+
+// the line's catenary on the far track: steel masts every 64 m flicking past, blurred by the speed, and the wires
+// they carry, the messenger sagging between them and the contact wire level under it, at the top of the pane
+void catenary(vec2 w, float pw){
+  float a = A(w), b = B(w);
+  float zm = 10., X = off + a*zm, xm = X - (floor(X/64.) + .5)*64.;
+  float hm = b*zm;                                                  // metres above the eye, at the masts
+  float blur = 22./30., hw0 = .16;
+  float on = clamp((hw0 + blur*.5 - abs(xm))/blur, 0., hw0*2./blur)*(1. - smoothstep(4.2, 4.4, hm));
+  vec3 steel = aerial(lit(vec3(.36, .38, .36), .35), zm);
+  float zw = 9., Xw = off + a*zw, u = fract(Xw/64. + .5);
+  float hw = b*zw, pmw = pw*zw;
+  float mess = 3.95 - .55*(1. - (2.*u - 1.)*(2.*u - 1.)), cont = 3.25;
+  float wire = max(1. - smoothstep(.2*pmw, 1.1*pmw, abs(hw - mess)), 1. - smoothstep(.2*pmw, 1.1*pmw, abs(hw - cont)));
+  float drop = (1. - smoothstep(.2*pmw, 1.*pmw, abs(fract(Xw/8.) - .5)*8.))*step(cont, hw)*step(hw, mess)*.6;
+  lay(max(wire, drop)*.6, aerial(vec3(.22, .22, .24), zw), vec2(1., 0.), zw);
 }
 
 void main(){
@@ -544,6 +593,8 @@ void main(){
   ground(w, pw);
   trees(w, pw);
   bank(w, pw);
+  catenary(w, pw);
+  if(moon > .5) col = mix(dot(col, vec3(.3, .5, .2))*vec3(.84, .92, 1.12), col, .55);   // moonlight leaves little colour, and that blue
   // under a grey sky the land loses colour; in fog everything near the horizon thins into it
   if(wx > .5) col = mix(col, mix(vec3(dot(col, vec3(.3, .5, .2))), col, .6)*.95, w.y < hor ? .7 : 0.);
 #ifdef DIR_PASS

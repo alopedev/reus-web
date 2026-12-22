@@ -24,7 +24,6 @@ vec2 brushDir(vec2 s, vec2 w, out vec4 dd){
   dd = texture2D(tDir, s);
   if(dd.a < .5){
     vec2 F = normalize(vec2(1., (fbm(w*vec2(1.5,2.5)+5.)-.5)*.6));
-    vec2 d = (w - sunPos)*vec2(waspect,1.); vec2 round = normalize(vec2(-d.y, d.x)); F = normalize(mix(F, round*sign(dot(round,F)+1e-4), .25*(1. - smoothstep(.06,.2,length(d)))));
     return F;
   }
   float a = atan(dd.g*2.-1., dd.r*2.-1.)*.5;
@@ -70,7 +69,7 @@ void strokesA(vec2 q, vec2 F, vec2 G, float cs, float off, float shift, vec3 her
     // each stroke a little lighter or darker than the colour it carries; less so in pale, greyish colours (the sand, the
     // haze), where the same spread reads as grit (Àlex 08-11: the sand, softer)
     float sat = max(sc.r, max(sc.g, sc.b)) - min(sc.r, min(sc.g, sc.b)), lum = dot(sc, vec3(.299,.587,.114));
-    float spread = mix(.24, .1, smoothstep(.55, .78, lum)*(1. - smoothstep(.12, .3, sat)));
+    float spread = mix(.13, .06, smoothstep(.55, .78, lum)*(1. - smoothstep(.12, .3, sat)));
     if(k > cover){ col = sc*(.98 + spread*(r2 - .5)); cover = k; rim = ring(rr - .85, .2); }
   }
 }
@@ -101,7 +100,7 @@ vec4 brushed(vec2 s, vec2 w, out vec3 strokeCol, out float strokeK, out float st
     // the land moves past at a speed set by its depth (dd.b = sqrt(3/z)); two grids that take turns, each fading
     // out before it jumps back, so the strokes travel with the land and never pop
     float ppu = dd.a > .5 ? dd.b*dd.b/3.*fpx : 0.;
-    float cs = 22.*res.y/400.*(.5 + (dd.a > .5 ? dd.b : .5));
+    float cs = 30.*res.y/400.*(.5 + (dd.a > .5 ? dd.b : .5));
     float ph0 = fract(flowOff/flowP), ph1 = fract(flowOff/flowP + .5);
     float w0 = 1. - abs(2.*ph0 - 1.), w1 = 1. - w0;
     vec2 q = s*res;
@@ -116,7 +115,10 @@ vec4 brushed(vec2 s, vec2 w, out vec3 strokeCol, out float strokeK, out float st
     strokeK = ka*w0 + kb*w1;
     strokeCol = (ca*ka*w0 + cb*kb*w1)/max(strokeK, 1e-4);
     strokeRim = max(r0*k0, r1*k1)*w0 + max(r2*k2, r3*k3)*w1;
-    if(dd.a < .5) strokeK = 0.;   // the sky has its own (skyStrokes)
+    if(dd.a < .9) strokeK = 0.;   // the sky has its own (skyStrokes); none on the fields (landscape.frag, STROKES)
+    // only on what is far enough to pass slowly (the far rows, the headlands, the sea): up close a tree is painted in its
+    // own dabs (landscape.frag), and the strokes, travelling fast, broke into grit over it (22-12)
+    strokeK *= 1. - smoothstep(.22, .32, dd.b);
   }
   return k;
 }
@@ -126,10 +128,10 @@ vec3 outside(vec2 w, float t, out float e, out float pen){
   vec2 s = w + wo*.004;
   vec3 sCol; float sK = 0., sRim = 0.;
   vec4 k = brushed(s, w, sCol, sK, sRim);
-  float land = texture2D(tDir, s).a;
+  float land = step(.5, texture2D(tDir, s).a);
   vec3 obj = k.rgb/max(k.a,.001);
   // the loose strokes over the land carry their own colour, a little lighter or darker, with a rim where they dried
-  obj = mix(obj, mix(obj, sCol, .7), sK);
+  obj = mix(obj, mix(obj, sCol, .55), sK);
   obj *= 1. - .07*sRim*(1. - smoothstep(.4, .9, texture2D(tDir, s).b));   // the dried rims, lost on the blurred verge
   vec2 px = 1./res;
   vec4 bl = (texture2D(tScene,s+vec2(4.,1.)*px)+texture2D(tScene,s-vec2(4.,1.)*px)+texture2D(tScene,s+vec2(-1.,4.)*px)+texture2D(tScene,s-vec2(-1.,4.)*px))*.25;
@@ -138,7 +140,7 @@ vec3 outside(vec2 w, float t, out float e, out float pen){
   {
     vec4 dd; vec2 F = brushDir(s, w, dd);
     vec3 st = skyStrokes(s*res, F, 30.*res.y/400.);
-    float amp = .7*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
+    float amp = .4*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
     c *= mix(1., mix(1., .95 + .09*st.y, amp), st.x*(1. - land));
     c *= 1. - .06*amp*st.z*st.x*(1. - land);
   }
@@ -212,7 +214,8 @@ void main(){
       float prof = mix(mix(.3, .9, lowM), 1., aliento);
       float d = mix(wx > 1.5 ? .8 : .66, .92, aliento)*prof*(.8 + .4*fbm(m*5. + 2.));
       float speck = step(.86, noise(m*420.))*.1*lowM;               // the beads of the mist, where it is thick
-      vec3 mist = mix(vec3(dot(skyHor, vec3(.3,.5,.2))), skyHor, .4)*.92 + .1;
+      float skyL = dot(skyHor, vec3(.3,.5,.2));
+      vec3 mist = mix(vec3(skyL), skyHor, .4)*.92 + .1*smoothstep(.2, .6, skyL);   // at night it only dulls the dark
       float k = d*(1. - wp);
       col = mix(col, mist, k*(.88 + speck));
       float rim = ring(wp - .45, .18)*d;                            // the water the finger pushed to the wipe's edge
@@ -284,7 +287,7 @@ void main(){
   float front = wet*(1.-wet)*4.;
   vec3 A = 1. - col;
   A *= .86 + .3*fbm(uv*vec2(3.5,2.5)*vec2(aspect,1.)+11.);
-  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead?.1:.18)*smoothstep(.1,.6,dot(A,vec3(.333)));
+  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead?.0:.08)*smoothstep(.1,.6,dot(A,vec3(.333)));
   A *= 1. + edge*.4;
   A *= mix(.25, 1., wet) * (1. + front*.9) * step(.001, wet+front);
   vec3 paper = vec3(.94,.93,.90) * (.965 + .06*fbm(uv*sres*.09));
