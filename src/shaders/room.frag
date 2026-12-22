@@ -113,7 +113,7 @@ void main(){
   strokes(q, F, G, cs*.8, .5, col, c2, k2, r2);
   float k = max(k1, k2), rim = max(r1*k1, r2*k2);
   col = mix(col, mix(col, mix(c1, c2, step(k1, k2*.9)), .7), k);
-  col *= 1. - .14*rim;
+  col *= 1. - .05*rim;                                  // lightly: heavier, the rims lined up along the wall's wash into contour lines (22-12)
   gl_FragColor = vec4(col, max(e, .25*rim));
 }
 #endif
