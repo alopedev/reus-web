@@ -1,4 +1,4 @@
-# temporary: reproduce the timetable robot's parity failure with Renfe's real feeds (removed before the PR)
+# temporary: check the fix with Renfe's real feeds (removed before the PR)
 name: diag
 on:
   push:
@@ -8,6 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -15,43 +17,24 @@ jobs:
           mkdir feeds
           curl -sSfL -o feeds/avld.zip https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip
           curl -sSfL -o feeds/fomento.zip https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip
-          ls -la feeds
       - run: python scripts/extract_trains.py
-      - run: python scripts/extract_red.py --fomento feeds/fomento.zip --avld feeds/avld.zip
-      - run: python scripts/check_datos.py || true
+      - run: |
+          git show origin/main:scripts/extract_red.py > scripts/extract_red_main.py
+          PYTHONHASHSEED=0 python scripts/extract_red_main.py --fomento feeds/fomento.zip --avld feeds/avld.zip
+          cp data/red.json /tmp/red-main.json
+          PYTHONHASHSEED=0 python scripts/extract_red.py --fomento feeds/fomento.zip --avld feeds/avld.zip
+      - run: python scripts/check_datos.py
+      - run: python scripts/check_datos.py --rodalies
       - run: |
           python - <<'PY'
-          import json, collections
-          d = json.load(open('data/red.json')); t = json.load(open('data/trains.json'))
-          T, D = d['trenes'], d['dias']
-          for day in sorted(t):
-              for key, o, de in (('r','71801','71400'), ('b','71400','71801')):
-                  c = collections.defaultdict(list)
-                  for i in D.get(day, []):
-                      s = T[i]['s']; pos = {x[0]: k for k, x in enumerate(s)}
-                      if o in pos and de in pos and pos[o] < pos[de]:
-                          c[(s[pos[o]][2], s[pos[de]][1])].append(i)
-                  for pair, idx in c.items():
-                      if len(idx) > 1:
-                          print('DUP', day, key, pair)
-                          for i in idx:
-                              tr = T[i]; days = [x for x in D if i in D[x]]
-                              print('   ', i, {k: v for k, v in tr.items() if k != 's'}, 'days', len(days), sorted(days))
-                              print('      ', tr['s'])
+          import json
+          def days(path):
+              d = json.load(open(path)); T = d['trenes']
+              return {day: {(T[i]['p'], json.dumps(T[i]['s'])): T[i]['n'] for i in idx} for day, idx in d['dias'].items()}
+          a, b = days('/tmp/red-main.json'), days('data/red.json')
+          for day in sorted(set(a) | set(b)):
+              gone = set(a.get(day, {})) - set(b.get(day, {})); new = set(b.get(day, {})) - set(a.get(day, {}))
+              print(day, 'main', len(a.get(day, {})), 'branch', len(b.get(day, {})))
+              for k in sorted(gone): print('   -', a[day][k], k[0], k[1][:160])
+              for k in sorted(new): print('   +', b[day][k], k[0], k[1][:160])
           PY
-      - run: |
-          python - <<'PY'
-          src = open('scripts/extract_red.py').read()
-          a = "                ftid = find_fom(d, sig)\n"
-          assert a in src
-          src = src.replace(a, a + "                if numero == '17056': print('DBG', d, sig, ftid, ftid and fom_by_trip_id[ftid]['stops'], stops, ftid and fom_is_piece(fom_by_trip_id[ftid]['stops'], stops))\n")
-          b = "    for t in fom_trains:\n        if t[\"bus\"]:"
-          assert b in src
-          src = src.replace(b, "    for t in fom_trains:\n        if '17056' in t['trip_id'] or '30556' in t['trip_id']: print('FOM', t['date'], t['trip_id'], t.get('line'), t['stops'])\n        if t[\"bus\"]:")
-          open('scripts/extract_red_dbg.py', 'w').write(src)
-          PY
-          python scripts/extract_red_dbg.py --fomento feeds/fomento.zip --avld feeds/avld.zip | grep -E '^(DBG|FOM)' | sort | head -60
-      - uses: actions/upload-artifact@v4
-        with:
-          name: feeds2
-          path: feeds/

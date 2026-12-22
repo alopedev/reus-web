@@ -625,6 +625,19 @@ def same_train(xs, ys):
             and all(abs(sx[k] - sy[k]) <= 1 for k in shared))
 
 
+def same_slot(xs, ys):
+    """Dos trenes de la misma linea que pasan por las mismas estaciones de Barcelona (dos o mas), en el mismo
+    orden y saliendo con un minuto de diferencia como mucho (llegando, donde uno de los dos acaba), son el
+    mismo tren aunque fuera de Barcelona no coincidan: dos trenes no salen a la vez de Sants y de Passeig de
+    Gracia por la misma via. El 04-01-2027 Rodalies daba dos veces el R15 que sale de Reus a las 20:06, una
+    con el horario de AV_LD y otra saliendo de Riba-roja 14 min mas tarde."""
+    ends = {xs[-1][0], ys[-1][0]}
+    bx = [(sid, (e, a)[sid in ends]) for sid, a, e in xs if sid in BARCELONA]
+    by = [(sid, (e, a)[sid in ends]) for sid, a, e in ys if sid in BARCELONA]
+    return (len(bx) >= 2 and [sid for sid, _t in bx] == [sid for sid, _t in by]
+            and all(abs(x[1] - y[1]) <= 1 for x, y in zip(bx, by)))
+
+
 def by_timetable(ocurrencias):
     """Las ocurrencias (dia, p, paradas, numero, tramo en autobus) de un mismo tren fisico en varios dias, una sola
     entrada en `trenes`, con `dias` apuntando a todas las fechas. Un rapido lleva ademas su numero en la clave:
@@ -655,7 +668,8 @@ def one_per_train(trenes, dias):
     que no deja bajar antes de Tortosa ni para en Camp-redo; o el rapido que se vende como AVE y
     como Avant, 03062 y 34062: se queda el numero del AVE; despues, todos los rapidos salen como AV). Un rapido y un regional nunca son el mismo tren. Mismo criterio que la regla 6 de
     check_datos.py: dos o mas estaciones comunes, en el mismo orden, saliendo con un minuto de
-    diferencia como mucho (llegando, donde uno de los dos acaba). Se unen en uno: el que para
+    diferencia como mucho (llegando, donde uno de los dos acaba); o, de la misma linea, a la vez por
+    las mismas estaciones de Barcelona aunque fuera no coincidan (same_slot). Se unen en uno: el que para
     en mas estaciones del tramo comun (si empatan, el de mas paradas y luego el que tiene numero
     de tren real: los de fom sin pareja llevan su trip_id), alargado con las paradas del otro
     antes o despues de ese tramo, para que ningun pueblo pierda el tren. Devuelve (trenes, dias)
@@ -689,7 +703,8 @@ def one_per_train(trenes, dias):
         kept = []
         for i in sorted(idxs, key=rank, reverse=True):
             for j, k in enumerate(kept):
-                if fast(trenes[i]) == fast(k) and same_train(trenes[i]["s"], k["s"]):
+                if fast(trenes[i]) == fast(k) and (same_train(trenes[i]["s"], k["s"]) or (
+                        trenes[i]["p"] == k["p"] and same_slot(trenes[i]["s"], k["s"]))):
                     kept[j] = merge(k, trenes[i])
                     break
             else:
