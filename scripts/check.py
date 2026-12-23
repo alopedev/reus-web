@@ -157,7 +157,7 @@ async def check_shelf(page, name):
     nb = shelf["notebook"]
     # three concepts since 11-10 (Àlex): the landscape, the daily timetable and the checks, each with what makes it
     if nb["items"] != 3 or nb["bare"]: errs.append(f"the notebook's page should list 3 concepts, each with its technology ({nb['items']} listed, {nb['bare']} without one)")
-    if nb["concepts"] != ["Un paisatge en 3D, pintat en directe", "Horaris de Renfe, al dia cada matí", "Provat a cada canvi"]:
+    if nb["concepts"] != ["Un vagó i un paisatge, pintats en directe", "Horaris de Renfe, al dia cada matí", "Provat a cada canvi"]:
         errs.append(f"the notebook lists {nb['concepts']}")
     if nb["extra"]: errs.append("the notebook still has crossed-out words, the motto or a second page of content")
     lf = shelf["leaflet"]
@@ -353,6 +353,11 @@ async def check_wash(page, name):
       const beside = innerWidth - seats - (w.right + frame) > 2 * rem;
       const x = beside ? w.right + (innerWidth - seats - w.right) / 2 : innerWidth - 1.5 * rem;
       return [[x, reus.hingeAt(.3) - .02 * innerHeight], [x, beside ? w.top + .15 * w.height : w.top - frame - .6 * rem]]; })()""")
+    # the high spot on a plain patch of that column: on the shelf's or the frame's edge, one pixel of the tilt reads as a
+    # wash (CI 23-12: 146 → 136 on the phone, with the wall at the top as light as at rest)
+    img = Image.open(io.BytesIO(await page.screenshot())).convert("L"); x = int(far[0])
+    def rough(y): p = [img.getpixel((min(img.width - 1, x + i), y + j)) for i in range(-6, 7) for j in range(-6, 7)]; return max(p) - min(p)
+    far = [far[0], float(min((y for y in range(max(8, int(far[1]) - 60), int(far[1]) + 1)), key=rough))]
     base = await steady_reading(page, [near, far])
     seen = {}
     for f in (.3, .7):

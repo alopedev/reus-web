@@ -108,7 +108,7 @@
 /* what the time means now: which train it is in small, the countdown in large */
 .trip .w{ font-size:1.15rem; line-height:1.15; color:var(--soft); min-width:0; }
 .big .w{ display:flex; flex-direction:column; align-items:flex-start; gap:.1rem; white-space:nowrap; }
-.big .soon, .big .nx.sol{ font-family:var(--serif); font-weight:400; font-size:1.6rem; line-height:1.1; color:var(--paper); font-feature-settings:'lnum'; }
+.big .soon, .big .nx.sol{ font-weight:700; font-size:1.6rem; line-height:1.1; color:var(--paper); font-feature-settings:'lnum'; }
 .big .nx.sol{ font-size:1.3rem; }
 /* «en 12 h 33 min» keeps clear of the arrow: the small words' size, and the arrow closer to the arrival (check_win_steady) */
 .big .soon.llarg{ font-size:1.15rem; }
