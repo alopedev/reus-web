@@ -228,12 +228,13 @@ void main(){
       float rim = ring(wp - .45, .18)*d;                            // the water the finger pushed to the wipe's edge
       col = mix(col, col*.8, rim*.35); edge = mix(edge, edge*.3, k); pen *= 1. - k;
     }
-    // at night the glass is a dark mirror: the strip light over the seats a soft warm band along its top, and the
+    // at night the glass is a dark mirror: the strip of light under the shelf a thin warm line along its top in its glow, and the
     // carriage's own light a faint warm wash low down (22-12)
     float nk = 1. - smoothstep(.55, .75, dot(skyHor, vec3(.3,.5,.2)));
     if(nk > 0.){
-      float band = exp(-pow((w.y - .87)/.045, 2.))*smoothstep(.04, .25, w.x)*(1. - smoothstep(.72, .96, w.x))*(.75 + .5*noise(uv*vec2(30., 6.)));
-      col += vec3(1., .86, .62)*.32*band*nk;
+      float ends = smoothstep(.02, .30, w.x)*(1. - smoothstep(.66, .97, w.x))*(.9 + .2*noise(uv*vec2(5., 3.)));
+      float up = w.y - .885 + (noise(vec2(uv.x*9., 2.)) - .5)*.006;
+      col += vec3(1., .86, .62)*(.30*exp(-pow(up/.009, 2.)) + .15*exp(-pow(up/.05, 2.)))*ends*nk;
       col = mix(col, col + vec3(.09, .07, .045), nk*(1. - smoothstep(.0, .45, w.y))*.6);
     }
     order = .45 + (w.y > hor ? (1.-w.y)/(1.-hor)*.24 : .24 + (hor-w.y)/hor*.3) + (fbm(w*vec2(3.,4.)+3.1)-.5)*.25;

@@ -2731,7 +2731,8 @@ async def check_text_sun(browser):
             page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
             boxes = await page.evaluate("""[...document.querySelectorAll('.sub, #cap .full, #board .w, #board .nota')]
               .filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden')
-              .map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e).color.match(/\\d+/g).map(Number);
+              .map(e => { const g = document.createRange(); g.selectNodeContents(e);   // the words themselves: the subtitle's box runs on past them, over the bright shelf
+                const r = g.getBoundingClientRect(), c = getComputedStyle(e).color.match(/\\d+/g).map(Number);
                 return {name: e.className || e.tagName, color: c, box: [r.left, r.top, r.right, r.bottom]}; })""")
             await page.add_style_tag(content=".sub, #cap .full, #board .w, #board .nota{visibility:hidden !important}")
             await page.wait_for_timeout(300)
