@@ -983,6 +983,17 @@ async def check_magnet(browser):
             lag = await page.evaluate("window.__hingeLag.splice(0)")
             if lag: errs.append(f"{name}: let go {label}, {len(lag)} frames show the wall's hinge away from the table's edge "
                                 f"(up to {max(lag):.0f} px: the page shows behind them)")
+        # the page is already finishing the turn, up to the hero, and something else moves it down (a wheel the page has not
+        # heard of yet, on a busy device): it lets go there and finishes that one instead of writing over it (CI 23-12:
+        # «let go up from the table to 65%, the page rests at 100%»)
+        await page.evaluate("scrollTo({top: reus.hingeAt(0), behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("""(() => { const top = reus.hingeAt(0); window.__moved = 0;
+          const own = window.scrollTo.bind(window);   // the first step of the page's own turn below 60%, and then the other scroll
+          window.scrollTo = (...a) => { own(...a); if(scrollY < top * .6){ window.scrollTo = own; window.__moved = 1; setTimeout(() => own({top: top * .8, behavior: 'instant'})); } }; })()""")
+        await gesture(page, cdp, .65, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__moved"): errs.append(f"{name}: the page never finished the turn by itself, so the other scroll was not tried")
+        elif abs(p - 1) > .002: errs.append(f"{name}: scrolled down to 80% while the page was finishing the turn up, it rests at {p:.0%} (expected 100%)")
         # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page
         await page.wait_for_timeout(3500)
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})")

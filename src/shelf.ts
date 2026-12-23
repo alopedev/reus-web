@@ -93,7 +93,14 @@ function createMagnet(follow: () => void){
     const p = dropped();
     if(touching || going || p <= 0 || p >= 1 || performance.now() - byHand > 4000) return;
     const to = settle(p, dir) * tableRest(), ms = 300 + 400 * Math.abs(to - scrollY) / tableRest(), at = glide(scrollY, to, ms), t0 = performance.now();
-    const step = () => { const t = performance.now() - t0; going = t < ms ? requestAnimationFrame(step) : 0; scrollTo({top: at(t), behavior: 'instant'}); follow(); };
+    let left = scrollY;
+    const step = () => {
+      // not where the last step left the page: a hand has moved it, and on a busy device its scroll arrives before its
+      // wheel does. The page lets go there, and finishes that turn instead of writing over it
+      if(Math.abs(scrollY - left) > 1){ going = 0; later(150); return; }
+      const t = performance.now() - t0; going = t < ms ? requestAnimationFrame(step) : 0;
+      scrollTo({top: at(t), behavior: 'instant'}); left = scrollY; follow();
+    };
     going = requestAnimationFrame(step);
   }
   function scrolled(){
