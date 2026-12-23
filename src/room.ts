@@ -239,7 +239,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
     rgb(S.landCol.value, new Color(1, .93, .84).lerp(new Color(1, .62, .36), low).lerp(sky, night), .15*day + .1*low + .03);
     const on = Math.min(1, night + .45*low);                                       // the strip: off by day, coming on at dusk
     const warm = new Color(1, .82, .58);
-    rgb(S.stripCol.value, warm, .125*on); led.color.set(0xb9b4a6).multiplyScalar(.9 - .25*night).lerp(new Color(1, .93, .8), on);
+    rgb(S.stripCol.value, warm, .125*on); led.color.set(0xc6b9a2).multiplyScalar(.9 - .25*night).lerp(new Color(1, .93, .8), on);
     // from overhead: by day the light of the other windows, at night the carriage's own lamps
     ceil.color.setRGB(.99, .97, .94).lerp(new Color(1, .74, .62), low).lerp(new Color(1, .80, .56), night); ceil.intensity = (.38 - .14*low - .04*night)*LUX;
     amb.color.setRGB(p.wallA[0], p.wallA[1], p.wallA[2]).lerp(new Color(1, .955, .895), .75*day).lerp(new Color(.80, .60, .66), .75*low).lerp(new Color(.36, .42, .64), .7*night);
