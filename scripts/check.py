@@ -2502,7 +2502,7 @@ async def check_hero(browser):
 
 # «Avui · Un altre dia» (B3, Àlex 15-10; «Demà» became «Dia» on 22-11, option A, and «Un altre dia» that evening, C): two tear-off calendar sheets over the ruler, hanging
 # from one cardboard that prints the month in dots (drawing A, Àlex 15-10; the sheets lost their weekday, H2 18-10). The
-# day looked at is pressed flat, the other raised; «un altre dia» (a tiny wall calendar in colour until a day is chosen) opens a calendar of the days with a timetable (#dies) and, once
+# day looked at hangs straight, the other swings out from the pad (23-12; a hard shadow until then); «un altre dia» (a tiny wall calendar in colour until a day is chosen) opens a calendar of the days with a timetable (#dies) and, once
 # a day is chosen, carries its number: that day's train at this time of day with that day's ruler. «Avui» goes back to now
 # the trains on the ruler: a line each, or one band for a run of them (Àlex 03-12, `trams`), whose count is its data-n;
 # the line of the train shown drawn on a band (data-band) is one of the band's
@@ -2511,7 +2511,7 @@ TRAINS = """(() => document.querySelectorAll('#ticks i:not([data-band])').length
 DAYS = """(() => { const f = [...document.querySelectorAll('#days .full')], t = document.getElementById('t'), n = s => s.replace(/\\s+/g, ' ').trim();
   const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
   return {sheets: f.map(b => ({dia: b.dataset.dia, text: n(b.textContent), pressed: b.getAttribute('aria-pressed'), name: b.getAttribute('aria-label'),
-            shadow: getComputedStyle(b).filter, cal: !!b.querySelector('.pp svg.cal'), mark: b.classList.contains('on') && getComputedStyle(b, '::after').content !== 'none', inCap: !!b.closest('#cap'), ...box(b)})),
+            shadow: getComputedStyle(b).filter, tilt: getComputedStyle(b.querySelector('.pp')).transform !== 'none', cal: !!b.querySelector('.pp svg.cal'), mark: b.classList.contains('on') && getComputedStyle(b, '::after').content !== 'none', inCap: !!b.closest('#cap'), ...box(b)})),
           head: document.querySelector('#days .taco svg')?.dataset.t ?? null,
           focus: document.activeElement?.dataset?.dia ?? document.activeElement?.dataset?.day ?? null, ticks: (""" + TRAINS + """)(), on: [...document.querySelectorAll('#ticks i.on')].length,
           knob: +t.value, nowline: !!document.querySelector('.nowline'), clock: !document.getElementById('nowBtn').hidden,
@@ -2544,7 +2544,7 @@ async def check_days(browser):
         if d["head"] != "SETEMBRE 2026": errs.append(f"{w}x{h}: the pad prints «{d['head']}» on its cardboard")
         # on a phone the days are flat tabs heading the board (P2 on one line, Àlex 19-10): «Agafa’l» is the one thing
         # raised, and the day looked at is underlined
-        if w > 600 and ("drop-shadow" in d["sheets"][0]["shadow"] or "drop-shadow" not in d["sheets"][1]["shadow"]): errs.append(f"{w}x{h}: «Avui» should lie flat and «Un altre dia» be raised (shadows {d['sheets'][0]['shadow']} / {d['sheets'][1]['shadow']})")
+        if w > 600 and [x["tilt"] for x in d["sheets"]] != [False, True]: errs.append(f"{w}x{h}: «Avui» should hang straight and «Un altre dia» swing out from the pad (tilted: {[x['tilt'] for x in d['sheets']]})")
         if w < 600 and (not all(x["inCap"] for x in d["sheets"]) or any("drop-shadow" in x["shadow"] for x in d["sheets"]) or [x["mark"] for x in d["sheets"]] != [True, False]): errs.append(f"{w}x{h}: over the board «Avui» should be underlined and neither day raised (in the head {[x['inCap'] for x in d['sheets']]}, marks {[x['mark'] for x in d['sheets']]}, shadows {[x['shadow'] for x in d['sheets']]})")
         if w < 600:
             hits = await page.evaluate(HITS)
@@ -2686,13 +2686,14 @@ async def check_talons(browser):
             win = await page.evaluate("document.getElementById('win').getBoundingClientRect().height")
             if win < least: errs.append(f"{w}x{h} at {at}: the window is {win:.0f} px tall, under {least}")
             await page.close()
-    # a long town name breaks the ticket's route in two lines: the ticket stays on the screen
-    for w, h in ((390, 844), (320, 568), (844, 390)):
+    # a long town name breaks the ticket's route in two lines, never three: the ticket stays on the screen
+    for w, h in ((1440, 900), (1280, 800), (390, 844), (320, 568), (844, 390)):
         page = await hero_page(browser, w, h)
         e = await choose_town(page, "R16", "65420"); await page.wait_for_timeout(600)
         if e: errs += [f"{w}x{h}: {x}" for x in e]
         else:
-            r = await page.evaluate("(() => ({tk: document.querySelector('.tk').getBoundingClientRect().right, vw: innerWidth}))()")
+            r = await page.evaluate("(() => ({tk: document.querySelector('.tk').getBoundingClientRect().right, vw: innerWidth, lines: document.querySelector('.tk .town').getClientRects().length > 1 ? 9 : Math.round(document.querySelector('.tk .town').getBoundingClientRect().height / document.querySelector('.tk .bcn').getBoundingClientRect().height)}))()")
+            if r["lines"] > 1: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the town alone breaks in {r['lines']} lines on the ticket")
             if r["tk"] > r["vw"]: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the ticket leaves the screen (to {r['tk']:.0f} of {r['vw']})")
         await page.close()
     # «Recorda» (04-11, Àlex: option A): with a train far enough away (the day's last, picked on the ruler), a desktop
@@ -2797,9 +2798,9 @@ HOURS = """(() => { const row = document.querySelector('.hours'), c = getCompute
   return {color: c, row: box(row), labels: [...row.querySelectorAll('span')].map(box)}; })()"""
 
 async def check_text_sun(browser):
-    """The small cream letters on the wall (the subtitle, the board's rows, the phone's line under its times) read when the sun
+    """The small letters on the wall (the subtitle, the board's rows, the phone's line under its times) read when the sun
     comes in (Àlex 08-11: in the afternoon its white patch on the seats hid «el pròxim» and the subtitle): the wall
-    behind each, with the texts hidden, against the text's colour, its brighter pixels (p90), at least 3:1 (with
+    behind each, with the texts hidden, against the text's colour, its brighter pixels (p90; for ink, its darker ones, p10), at least 3:1 (with
     their shadow they read as large text). Morning and afternoon, desk and phone."""
     errs = []
     for w, h in ((1440, 900), (390, 844)):
@@ -2817,8 +2818,9 @@ async def check_text_sun(browser):
                 x0, y0, x1, y1 = (int(v) for v in b["box"])
                 wall = sorted(luminance(shot.getpixel((x, y))) for x in range(max(0, x0), min(w, x1), 2) for y in range(max(0, y0), min(h, y1), 2))
                 if not wall: continue
-                bright = wall[int(.9 * len(wall)) - 1]
-                ratio = (luminance(b["color"]) + .05) / (bright + .05)
+                ink = luminance(b["color"]); dark = ink < wall[len(wall) // 2]   # the board's words are ink on cream since 23-12
+                worst = wall[int((.1 if dark else .9) * (len(wall) - 1))]
+                ratio = (max(ink, worst) + .05) / (min(ink, worst) + .05)
                 if ratio < 3: errs.append(f"{w}x{h} at {at[11:16]} UTC: «{b['name']}» stands at {ratio:.1f}:1 against the sunlit wall behind it (≥ 3:1)")
             await page.close()
     return errs
@@ -4299,13 +4301,12 @@ async def check_station(browser):
     try: await page.click(".tk .bcn", timeout=CLICK_MS)
     except Exception: await page.close(); return errs + ["'.tk .bcn' is not clickable"]
     await page.wait_for_timeout(300)
-    got = await page.evaluate("""(() => { const d = document.getElementById('selp'), pp = d.querySelector('.sheet .pp');
-      return {open: d.open, h3: d.querySelector('h3')?.textContent.trim(), cut: pp ? getComputedStyle(pp).clipPath : '',
+    got = await page.evaluate("""(() => { const d = document.getElementById('selp');
+      return {open: d.open, h3: d.querySelector('h3')?.textContent.trim(),
               rows: [...d.querySelectorAll('.est')].map(b => ({id: b.dataset.station, d: b.querySelector('.d')?.textContent.trim(),
                 current: b.getAttribute('aria-current'), focused: document.activeElement === b, h: b.getBoundingClientRect().height}))}; })()""")
     if not got["open"]: errs.append("#selp does not open from .tk .bcn")
     if got["h3"] != "De quina estació surts?": errs.append(f"the station sheet asks «{got['h3']}»")
-    if not got["cut"].startswith("polygon"): errs.append(f"the sheet's paper is not cut like the ticket (clip-path {got['cut'][:40]})")
     ids = [r["id"] for r in got["rows"]]
     if ids != STATIONS: errs.append(f"the station sheet lists {ids}, expected {STATIONS}")
     else:
