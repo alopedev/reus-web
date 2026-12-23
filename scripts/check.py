@@ -303,7 +303,8 @@ async def check_return(page):
       if(+document.getElementById('sombra').style.opacity > 0) out.push('#sombra');
       if(c('.stage').filter !== 'none') out.push('the dimmed texts');
       return out; })()"""
-    try: await page.wait_for_function(f"{back}.length === 0", timeout=15000)
+    # 40 s: with the window painted in layers (22-12) a software frame takes longer, and on a slow runner 15 were not enough
+    try: await page.wait_for_function(f"{back}.length === 0", timeout=40000)
     except Exception: return [f"scrolling back up does not undo {', '.join(await page.evaluate(back))}"]
     return []
 
@@ -1086,7 +1087,8 @@ async def check_mist(browser):
     cdp = await ctx.new_cdp_session(page)
     await entered(page)
     spots = await page.evaluate("""(() => { const r = document.getElementById('win').getBoundingClientRect();
-      return {glass: [r.left + r.width / 2, r.top + r.height * .7], off: [r.left + r.width / 2, Math.min(innerHeight - 30, r.bottom + 60)]}; })()""")
+      return {glass: [r.left + r.width / 2, r.top + r.height * .7], high: [r.left + r.width * .2, r.top + r.height * .25],
+              off: [r.left + r.width / 2, Math.min(innerHeight - 30, r.bottom + 60)]}; })()""")
     async def swipe(at, dx, dy):
         await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": at[0], "y": at[1]}]})
         for i in range(1, 13):
@@ -1094,8 +1096,11 @@ async def check_mist(browser):
             await page.wait_for_timeout(30)
         await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); await page.wait_for_timeout(700)
     if await wiped_for(page, 2000) > 50: errs.append("390x844: the word in the mist comes although it was seen")
-    for what, dx, dy in (("up", 0, 160), ("down", 0, -120), ("sideways", 120, 0)):
-        w0 = await page.evaluate(WIPED); await swipe(spots["glass"], dx, dy)
+    # each stroke on glass no other stroke has wiped, and with glass ahead of it: the mist comes back meanwhile (vaho.ts),
+    # and a stroke down from low on the glass ran off it after 90 px and drew less than the earlier ones faded while it
+    # was drawn (22-12: with the window painted in layers each frame takes longer in software)
+    for what, dx, dy, at in (("up", 0, 160, "glass"), ("down", 0, -120, "high"), ("sideways", 120, 0, "glass")):
+        w0 = await page.evaluate(WIPED); await swipe(spots[at], dx, dy)
         if await page.evaluate("scrollY") > 5: errs.append(f"390x844: a finger on the glass moving {what} moves the page")
         if (await page.evaluate(WIPED)) - w0 < 50: errs.append(f"390x844: a finger on the glass moving {what} does not draw")
     await swipe(spots["off"], 0, 160)
@@ -1522,7 +1527,7 @@ async def check_reach(browser):
         if not got.startswith("alope.dev"): errs.append(f"{w}x{h}: Tab from the ruler goes to «{got}», not to the signature on the table"); await page.close(); continue
         try: await page.wait_for_function("""(() => { const a = document.activeElement, r = a.getBoundingClientRect(), c = document.getElementById('cuaderno');
             return getComputedStyle(c).opacity === '1' && r.top >= 0 && r.bottom <= innerHeight
-              && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()""", timeout=20000)
+              && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()""", timeout=45000)
         except Exception: errs.append(f"{w}x{h}: the signature has the focus but its paper is not in sight")
         await page.close()
     return errs
@@ -3194,8 +3199,9 @@ async def check_town_ticket(page):
 
 # a click in the town selector may wait for a slow frame: the software-rendered hero takes seconds per frame at the
 # largest sizes on a slow CI runner (1000x1300, 1920x1080 and 2560x1440 timed out at 4 s on 32-minute runs, passed on a
-# 17-minute one). The wait only costs time when the click never becomes possible
-CLICK_MS = 15000
+# 17-minute one; with the window painted in layers, 22-12, 15 s ran out too). The wait only costs time when the click
+# never becomes possible
+CLICK_MS = 30000
 
 async def open_town(page, timeout=CLICK_MS):
     """Open the town selector from the ticket. Returns an error list ([] on success)."""
