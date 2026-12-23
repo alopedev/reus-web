@@ -2452,8 +2452,10 @@ HITS = """[...document.querySelectorAll('#days .full')].map(b => { const r = b.g
   for(let y = r.top - 30; y < r.bottom + 30; y++) if(document.elementFromPoint(x, y)?.closest('.full') === b) n++; return n; })"""
 
 async def closed(page):
-    # the calendar leaves the way paper would (sheet.ts): wait until it has closed
-    for _ in range(50):
+    # the calendar leaves the way paper would (sheet.ts): wait until it has closed. Up to 40 s: with the window painted
+    # in layers (22-12) a slow runner took more than 10, the ruler behind stayed inert, End scrolled the page instead
+    # and the hero went under the table
+    for _ in range(200):
         if not await page.evaluate("document.getElementById('dies').open"): return True
         await page.wait_for_timeout(200)
     return False
@@ -2500,7 +2502,9 @@ async def check_days(browser):
             if b["rows"][0] != "R15 10:03 demà → 11:33": errs.append(f"{w}x{h}: tomorrow at 10:00, the board reads {b['rows']}, expected «R15 10:03 demà → 11:33» first")
             errs += [f"{w}x{h} tomorrow: {e}" for e in buy_link(b, SANTS_ID, REUS_TOWN, "29/09/2026")]
         # the ruler keeps to that day: its last train is that day's
-        await page.focus("#t"); await page.keyboard.press("End"); await page.wait_for_timeout(300)
+        await page.focus("#t")
+        if not await page.evaluate("document.activeElement?.id === 't'"): errs.append(f"{w}x{h}: after the calendar closes the ruler takes no focus"); await page.close(); continue
+        await page.keyboard.press("End"); await page.wait_for_timeout(300)
         d = await page.evaluate(DAYS)
         if d["dia"] != "2026-09-29" or d["sheets"][1]["pressed"] != "true": errs.append(f"{w}x{h}: tomorrow, End on the ruler goes back to the day {d['dia']}")
         # a day further on: Thursday 01-10, stamped in the calendar when it opens again, its weekday on the board
