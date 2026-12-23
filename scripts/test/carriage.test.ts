@@ -31,7 +31,7 @@ test('on a phone, our seat alone, close up at the left edge, its armrest at a qu
   assert.equal(ours.length, 1);
   const s = ours[0];
   assert.equal(s.dir, 1, 'facing the window, seen in profile');
-  assert.ok(near(s.x, phone.x*a - .015), 'its back just left of the window\'s left edge (Àlex, 08-11)');
+  assert.ok(near(s.x, phone.x*a - .002), 'its back at the window\'s left edge, so that its headrest comes over the glass as far as where Àlex placed it (08-11; the new back is slimmer)');
   assert.ok(near(s.scale, .6), 'a fixed size on the screen, whatever the window measures');
   assert.ok(near(s.y0 + ARMREST*s.scale, .204), 'the armrest a fifth up the screen: the bottom edge cuts below it');
   assert.ok(s.y0 < 0, 'its base off the screen');
@@ -54,7 +54,7 @@ test('the light under the rack: over the window and off the wall, on a phone and
 test('on a screen with no room at the sides but a window away from its edge, our seat stands at the window\'s corner', () => {
   // 900 × 900: a desktop's window in the middle, too close to the edges for a bay of seats
   const win = { x: .2, y: .388, z: .8, w: .758 }, p = plan(1, win, false), s = p.seats.find(t => t.handle)!;
-  assert.ok(near(s.x - win.x*1, -.015), 'as far from the window\'s left edge as on a phone');
+  assert.ok(near(s.x - win.x*1, -.002), 'as far from the window\'s left edge as on a phone');
   assert.ok(s.y0 + 1.19*s.scale > win.y, 'its backrest rises over the window\'s bottom edge');
 });
 

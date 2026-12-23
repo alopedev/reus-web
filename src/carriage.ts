@@ -60,10 +60,11 @@ export function plan(A: number, win: Win, wide: boolean): Plan {
       luggage: fits ? { suitcase: .533*A, bag: .533*A + .405*m } : null,
       hammer: [cx + ((win.z - win.x)*A/2/m + .16)*m, win.w - .17*m], bin: [cx, win.y - .355*m] };
   }
+  // (22-12: the new back is slimmer, so it stands a hair further in, to come as far over the glass as before)
   // its backrest's back just left of the window's left edge and its armrest a fifth up the screen: where Àlex placed
   // it on the canvas (08-11; on a 390 × 844 phone, 40 px left and 43 px lower than before). Its cushion lands behind
   // the day's ruler: room.ts keeps it in shade so the ruler's hours read (Àlex, 08-11, check_ruler_foot)
-  const scale = .6, x = win.x*A - .015, y0 = .204 - ARMREST*scale;
+  const scale = .6, x = win.x*A - .002, y0 = .204 - ARMREST*scale;
   const seats: Seat[] = [
     { x, y0, scale, dir: 1, handle: true },
     { x: x - .17*scale, y0, scale, dir: -1, handle: false },
