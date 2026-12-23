@@ -1673,10 +1673,11 @@ async def check_a11y(browser):
         if await page.evaluate("getComputedStyle(document.getElementById('hero')).visibility") != "hidden":
             errs.append(f"{w}x{h}, reduced motion, at the table: the hero under it can still take the focus")
         # the table's still frame can hold the page's first scroll back up for a second under software rendering: wait
-        # for the hero, not for a fixed time (it once took 1.1 s at 1280 x 800)
+        # for the hero, not for a fixed time (it once took 1.1 s at 1280 x 800, and more than 5 on a runner that needed
+        # 50 minutes for this half instead of 34, 23-12; the same 40 s as check_return)
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
-        try: await page.wait_for_function("getComputedStyle(document.getElementById('hero')).visibility !== 'hidden'", timeout=5000)
-        except Exception: errs.append(f"{w}x{h}, reduced motion, back at the top: the hero stays hidden")
+        try: await page.wait_for_function("getComputedStyle(document.getElementById('hero')).visibility !== 'hidden'", timeout=40000)
+        except Exception: errs.append(f"{w}x{h}, reduced motion, back at the top: the hero stays hidden (the page at {await page.evaluate('scrollY')} px)")
         await page.close()
     return errs
 
