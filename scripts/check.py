@@ -1100,6 +1100,9 @@ async def check_mist(browser):
     # and a stroke down from low on the glass ran off it after 90 px and drew less than the earlier ones faded while it
     # was drawn (22-12: with the window painted in layers each frame takes longer in software)
     for what, dx, dy, at in (("up", 0, 160, "glass"), ("down", 0, -120, "high"), ("sideways", 120, 0, "glass")):
+        # and with the glass misted over again: on a slow runner the earlier strokes fade by more than this one draws
+        # (23-12, «sideways», the last)
+        await page.wait_for_function(f"({WIPED}) < 30", timeout=120000, polling=500)
         w0 = await page.evaluate(WIPED); await swipe(spots[at], dx, dy)
         if await page.evaluate("scrollY") > 5: errs.append(f"390x844: a finger on the glass moving {what} moves the page")
         if (await page.evaluate(WIPED)) - w0 < 50: errs.append(f"390x844: a finger on the glass moving {what} does not draw")

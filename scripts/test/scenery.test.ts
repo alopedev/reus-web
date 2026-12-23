@@ -16,7 +16,7 @@ g.location = { search: '' };
 g.requestAnimationFrame = () => 1;
 
 const frames: number[][] = [];
-const world = { frame: (...a: number[]) => { frames.push(a); }, resize() {} } as unknown as World;
+const world = { frame: (...a: number[]) => { frames.push(a); }, resize() {}, done: () => true, turning: () => false } as unknown as World;
 
 test('still() paints the fixed frame when the landscape is not moving, and does nothing while it moves', async () => {
   reduced = true;
