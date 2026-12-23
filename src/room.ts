@@ -35,7 +35,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
   const raw = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter, samples: 4});
   const normal = target(), lit = target(), way = target(), body = target(), painted = target(), paper = target();
   normal.depthTexture = new DepthTexture(2, 2);   // how far each point stands off the wall: the shade in the corners (AO_PASS)
-    const normals = new MeshNormalMaterial();   // each surface's facing: which way the brush runs over it
+  const normals = new MeshNormalMaterial();   // each surface's facing: which way the brush runs over it
   const scene = new Scene();
   const cam = new PerspectiveCamera(30, 1, .05, 50);
   let group = new Group(); scene.add(group);
@@ -81,7 +81,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
   const add = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, parent: Object3D = group, cast = true) => {
     const m = new Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
   };
-  // the two painting passes, each a full-screen quad of room.frag
+  // the painting passes, each a full-screen quad of room.frag
   const quad = (defines: Record<string, string>) => {
     const mat = new ShaderMaterial({ defines, uniforms: U, vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`, fragmentShader: roomFrag });
     const s = new Scene(); s.add(new Mesh(new PlaneGeometry(2, 2), mat)); return s;
@@ -130,7 +130,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
       add(pad(prof, -A - 2, 2, .001).rotateY(-Math.PI/2), mats.lip, 0, rf, 0);
       add(new BoxGeometry(A + 4, .004*m, .045*m), led, A/2, rf - .0165*m, P.strip[1], group, false);
     }
-    // the luggage: a ribbed cabin case lying on its side, with its handle and its corners
+    // the luggage: a small hard case lying on its side, with its corners, its two latches and its handle
     if(P.luggage){
       const y = P.rack! + .02*m, { suitcase, bag: at } = P.luggage;
       if(suitcase !== null){
