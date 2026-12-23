@@ -351,7 +351,7 @@ button:focus-visible, input:focus-visible{ outline:2px solid var(--paper); outli
   .tk, .talo{ padding:.3rem; border-radius:.4rem; }
   .tk .pp{ padding:.34rem 2.1rem .34rem .7rem; }
   .tk .stub{ top:.55rem; bottom:.5rem; right:1.95rem; } .tk .fecha{ right:.3rem; width:1.65rem; }
-  .tk .route{ font-size:1.25rem; max-width:min(17rem, 100cqw - 6.6rem); }
+  .tk .route{ font-size:1.25rem; max-width:min(17rem, 100cqw - 5.8rem); }
   .tk .fecha svg{ width:1.9rem; }
   /* panoramic: as wide as the stage and as tall as what is left, never taller than wide. The painted frame
      (.022 of the screen's height around #win, watercolor.frag) needs room above and below, or it touches the tickets */

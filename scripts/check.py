@@ -2698,6 +2698,10 @@ async def check_talons(browser):
         else:
             r = await page.evaluate("(() => ({tk: document.querySelector('.tk').getBoundingClientRect().right, vw: innerWidth, lines: document.querySelector('.tk .town').getClientRects().length > 1 ? 9 : Math.round(document.querySelector('.tk .town').getBoundingClientRect().height / document.querySelector('.tk .bcn').getBoundingClientRect().height)}))()")
             if r["lines"] > 1: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the town alone breaks in {r['lines']} lines on the ticket")
+            # a system that rounds every letter to whole pixels writes it some 3 % wider (GitHub's runner did, 23-12): room for that
+            room = await page.evaluate("""(() => { const t = document.querySelector('.tk .town'), line = parseFloat(getComputedStyle(document.querySelector('.tk .route')).maxWidth);
+              t.style.whiteSpace = 'nowrap'; const need = t.getBoundingClientRect().width; t.style.whiteSpace = ''; return line / need; })()""")
+            if room < 1.05: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: its line has {(room - 1) * 100:.0f} % to spare, under 5 %")
             if r["tk"] > r["vw"]: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the ticket leaves the screen (to {r['tk']:.0f} of {r['vw']})")
         await page.close()
     # «Recorda» (04-11, Àlex: option A): with a train far enough away (the day's last, picked on the ruler), a desktop
