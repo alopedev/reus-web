@@ -4,7 +4,7 @@
 dialog#selp, dialog#avis, dialog#privacitat, dialog#dies{ border:0; padding:0; margin:auto; background:transparent; max-width:none; max-height:none; overflow:visible; color:var(--shadow); }
 dialog#selp::backdrop, dialog#avis::backdrop, dialog#privacitat::backdrop, dialog#dies::backdrop{ background:rgba(30,22,16,.45); }
 dialog#selp:not([open]), dialog#avis:not([open]), dialog#privacitat:not([open]), dialog#dies:not([open]){ display:none; }
-/* option B «De papel» (Àlex 20-10): the sheet is laid down like paper, coming up from below and settling at its tilt
+/* option B «De papel» (Àlex 20-10): the sheet is laid down like paper, coming up from below and settling level
    (Vaul's curve), the backdrop darkening with it; it leaves the way it came, down and fading, faster (sheet.ts closes
    the dialog once that ends). The backdrop's timings are written out: older browsers give ::backdrop no variables */
 dialog#selp, dialog#avis, dialog#privacitat, dialog#dies{ --entra:cubic-bezier(.32,.72,0,1); --entra-ms:.32s; --sale:cubic-bezier(.3,0,.8,.15); --sale-ms:.2s; }
@@ -12,8 +12,8 @@ dialog#selp::backdrop, dialog#avis::backdrop, dialog#privacitat::backdrop, dialo
 dialog#selp.sale::backdrop, dialog#avis.sale::backdrop, dialog#privacitat.sale::backdrop, dialog#dies.sale::backdrop{ animation:aclara .2s ease-in forwards; }
 dialog[open] .sheet{ animation:deixa var(--entra-ms) var(--entra); }
 dialog.sale .sheet{ animation:retira var(--sale-ms) var(--sale) forwards; }
-@keyframes deixa{ from{ opacity:0; transform:translateY(3.5rem) rotate(-2.2deg); } 35%{ opacity:1; } to{ opacity:1; transform:rotate(-.6deg); } }
-@keyframes retira{ from{ opacity:1; transform:rotate(-.6deg); } 60%{ opacity:1; } to{ opacity:0; transform:translateY(4.5rem) rotate(.6deg); } }
+@keyframes deixa{ from{ opacity:0; transform:translateY(3.5rem) rotate(-2.2deg); } 35%{ opacity:1; } to{ opacity:1; transform:none; } }
+@keyframes retira{ from{ opacity:1; transform:none; } 60%{ opacity:1; } to{ opacity:0; transform:translateY(4.5rem) rotate(.6deg); } }
 /* a step of the chooser turns like a page, sideways (chooser.ts keeps the old page, .va, where it was): forward, the
    new page comes in from the right and the old one leaves to the left; back («‹ Línies», .enrere), the other way.
    Neither is laid down again. Closing wins over a turn still running */
@@ -22,24 +22,23 @@ dialog.pas.enrere .sheet:not(.va){ animation-name:ve-esquerra; }
 dialog.pas .sheet.va{ animation:va-esquerra .16s cubic-bezier(.3,0,.8,.15) forwards; pointer-events:none; }
 dialog.pas.enrere .sheet.va{ animation-name:va-dreta; }
 dialog.sale.pas .sheet:not(.va){ animation:retira var(--sale-ms) var(--sale) forwards; }
-@keyframes ve-dreta{ from{ opacity:0; transform:translateX(2.75rem) rotate(-.6deg); } to{ opacity:1; transform:rotate(-.6deg); } }
-@keyframes ve-esquerra{ from{ opacity:0; transform:translateX(-2.75rem) rotate(-.6deg); } to{ opacity:1; transform:rotate(-.6deg); } }
-@keyframes va-esquerra{ from{ opacity:1; transform:rotate(-.6deg); } to{ opacity:0; transform:translateX(-2.25rem) rotate(-.6deg); } }
-@keyframes va-dreta{ from{ opacity:1; transform:rotate(-.6deg); } to{ opacity:0; transform:translateX(2.25rem) rotate(-.6deg); } }
+@keyframes ve-dreta{ from{ opacity:0; transform:translateX(2.75rem); } to{ opacity:1; transform:none; } }
+@keyframes ve-esquerra{ from{ opacity:0; transform:translateX(-2.75rem); } to{ opacity:1; transform:none; } }
+@keyframes va-esquerra{ from{ opacity:1; transform:none; } to{ opacity:0; transform:translateX(-2.25rem); } }
+@keyframes va-dreta{ from{ opacity:1; transform:none; } to{ opacity:0; transform:translateX(2.25rem); } }
 @keyframes fosc{ from{ opacity:0; } to{ opacity:1; } }
 @keyframes aclara{ from{ opacity:1; } to{ opacity:0; } }
 @media (prefers-reduced-motion: reduce){
   dialog[open] .sheet, dialog.sale .sheet, dialog.pas .sheet, dialog#selp::backdrop, dialog#avis::backdrop, dialog#privacitat::backdrop, dialog#dies::backdrop{ animation:none; }
 }
 
-/* the sheet carries the shadow and the tilt; its paper (.pp) is cut with scissors like the ticket (--cut, rag() in
-   paper.ts), so the shadow follows the ragged edge */
-.sheet{ position:relative; width:min(44rem, 92vw); filter:drop-shadow(.35rem .35rem 0 var(--shadow)); transform:rotate(-.6deg); }
-.sheet .pp{ position:relative; max-height:min(86vh, 48rem); overflow:auto; clip-path:var(--cut);
+/* the wall's card brought near (Àlex 23-12, option B of three): the same paper, cut straight, over a soft shadow */
+.sheet{ position:relative; width:min(44rem, 92vw); filter:drop-shadow(0 .5rem 1rem rgba(20,12,6,.5)); }
+.sheet .pp{ position:relative; max-height:min(86vh, 48rem); overflow:auto; border-radius:.45rem;
   color:var(--shadow); font-family:var(--texto); padding:1.5rem 1.5rem 1.3rem;
   /* a shade at the foot while there is more below, covered by the paper itself at the end of the list (23-12): on a phone
      the lines stopped so neatly that four groups went unseen */
-  background:linear-gradient(rgba(239,230,210,0), #EFE6D2 70%) 0 100%/100% 3.4rem no-repeat local, linear-gradient(rgba(45,36,28,0), rgba(45,36,28,.38)) 0 100%/100% 2.2rem no-repeat scroll, #EFE6D2 var(--grain); }
+  background:linear-gradient(transparent, var(--pap) 70%) 0 100%/100% 3.4rem no-repeat local, linear-gradient(rgba(45,36,28,0), rgba(45,36,28,.38)) 0 100%/100% 2.2rem no-repeat scroll, var(--llum), var(--pap); }
 .sheet h3{ font:400 1.6rem/1.15 var(--serif); margin:.1rem 2.2rem .8rem 0; }
 .sheet .x{ position:absolute; top:.6rem; right:.7rem; min-width:max(2.75rem, 44px); min-height:max(2.75rem, 44px); font-size:1.2rem;
   background:none; border:0; cursor:pointer; color:inherit; }
@@ -121,7 +120,7 @@ dialog#selp.escriu .sheet .pp{ max-height:calc(var(--vv, 100dvh) - 1.6rem - env(
 .strip li .pill{ position:absolute; left:-1.5rem; top:.2rem; font-size:.75rem; z-index:1; }
 .sheet h3 .pills{ display:inline-flex; flex-direction:row; min-width:0; margin-right:.55rem; vertical-align:.18em; } .sheet h3 .pill{ font-size:1rem; }
 .strip li::before{ content:""; position:absolute; left:-1.32rem; top:50%; width:.7rem; height:.7rem; margin-top:-.35rem;
-  border-radius:50%; background:#EFE6D2; border:3px solid var(--c); z-index:1; }
+  border-radius:50%; background:var(--pap); border:3px solid var(--c); z-index:1; }
 .strip li.ramal::before{ top:calc(50% + var(--aire)/2); }
 .strip .opt{ all:unset; box-sizing:border-box; display:block; width:100%; min-height:max(2.75rem, 44px); padding:.5rem .3rem;
   cursor:pointer; font:500 1rem var(--texto); color:inherit; }
@@ -172,7 +171,7 @@ dialog#selp.escriu .sheet .pp{ max-height:calc(var(--vv, 100dvh) - 1.6rem - env(
 #dies .mes .dd:focus-visible{ outline:2px solid var(--shadow); outline-offset:-2px; }
 .sheet .fins{ font:500 .85rem var(--texto); opacity:.75; margin:.9rem 0 0; }
 @media (max-width:380px){
-  #dies .sheet{ width:calc(100vw - 4px); transform:none; }
+  #dies .sheet{ width:calc(100vw - 4px); }
   #dies .sheet .pp{ padding-left:2px; padding-right:2px; }
   #dies .sheet h3, #dies .sheet .fins{ margin-left:.7rem; }
 }

@@ -5,9 +5,10 @@ dialog#detalle{ border:0; padding:0; margin:auto auto 0; width:100%; max-width:n
 dialog#detalle::backdrop{ background:rgba(30,22,16,.45); animation:fosc var(--entra-ms) var(--entra); }
 dialog#detalle:not([open]){ display:none; }
 
-.pliego{ position:relative; box-sizing:border-box; margin:0 .6rem; font-family:var(--texto); filter:drop-shadow(.3rem -.1rem 0 var(--shadow)); animation:pliego var(--entra-ms) var(--entra); }
+.pliego{ position:relative; box-sizing:border-box; margin:0 .6rem; font-family:var(--texto); filter:drop-shadow(0 .3rem 1rem rgba(20,12,6,.55)); animation:pliego var(--entra-ms) var(--entra); }
 /* a ticket in two parts, joined by a perforation with a notch at each side (23-12): each part cuts its own corners */
-.cos, .botones{ --osca:.62rem; background:#EFE6D2 var(--grain); }
+.cos, .botones{ --osca:.62rem; background:var(--llum), var(--pap); }
+.cos{ border-radius:.5rem .5rem 0 0; }
 .cos{ position:relative; padding:1.45rem 1.15rem 1.1rem; max-height:calc(100dvh - 13rem); overflow:auto; overscroll-behavior:contain;
   -webkit-mask:radial-gradient(circle at 0 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat;
   mask:radial-gradient(circle at 0 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat; }
@@ -49,7 +50,7 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 .pliego .parades li b{ display:inline-block; min-width:3.5rem; font:400 1.1rem/1 var(--serif); font-feature-settings:'lnum'; }
 .pliego .parades li::before{ content:""; position:absolute; left:-1.12rem; top:0; bottom:0; width:4px; background:var(--c); }
 .pliego .parades li:first-child::before{ top:50%; } .pliego .parades li:last-child::before{ bottom:50%; }
-.pliego .parades li::after{ content:""; position:absolute; left:-1.33rem; top:50%; width:.5rem; height:.5rem; margin-top:-.38rem; border:2.5px solid var(--c); border-radius:50%; background:#EFE6D2; }
+.pliego .parades li::after{ content:""; position:absolute; left:-1.33rem; top:50%; width:.5rem; height:.5rem; margin-top:-.38rem; border:2.5px solid var(--c); border-radius:50%; background:var(--pap); }
 .pliego .directe{ margin:.9rem 0 0; }
 .pliego .retard{ margin:.8rem 0 0; font-weight:700; font-size:1rem; line-height:1.3; color:#9A4A12; }   /* the delay in orange ink: paper needs a darker orange than the wall */
 /* a trip by bus part of its way (Àlex 05-11, option A): a line, dashed for the bus and solid for the train, the bus
@@ -78,19 +79,17 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 /* no ✕ drawn (Àlex 20-10): a tap outside closes. It stays for the keyboard and the reader, and shows on the paper
    only with the keyboard's focus */
 .pliego .x:not(:focus-visible){ width:1px; height:1px; min-width:0; min-height:0; padding:0; overflow:hidden; clip-path:inset(50%); }
-.pliego .x:focus-visible{ background:#EFE6D2; border-radius:.3rem; }
-/* what to do with it, under the perforation (23-12): buying is the one that matters, alone on its row and in ink,
-   the board's own colour (orange is only for a train that runs late and for now); telling home (WhatsApp) and reminding (the calendar) side by side under it, each with its
-   drawing. Raised like everything you can press; pressing flattens them */
-.pliego .comprar, .pliego .recorda, .pliego .avisa{ --pp:#F8F2E4; position:relative; z-index:0; display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:max(3rem, 48px); box-sizing:border-box;
-  padding:.4rem .9rem; color:var(--shadow); text-decoration:none; white-space:nowrap; font:700 max(.98rem, 14px) var(--texto); filter:drop-shadow(.18rem .18rem 0 var(--shadow)); }
-/* each is a stub, with a notch at both ends, like «Agafa’l» that opened the sheet */
-.pliego .botones a::before{ content:""; position:absolute; inset:0; z-index:-1; background:var(--pp) var(--grain);
-  -webkit-mask:radial-gradient(circle at 0 50%, #0000 .3rem, #000 calc(.3rem + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 .3rem, #000 calc(.3rem + .5px)) 100% 0/51% 100% no-repeat;
-  mask:radial-gradient(circle at 0 50%, #0000 .3rem, #000 calc(.3rem + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 .3rem, #000 calc(.3rem + .5px)) 100% 0/51% 100% no-repeat; }
-.pliego .comprar{ --pp:#2D241C; grid-column:1 / -1; min-height:max(3.4rem, 52px); font-size:1.2rem; color:var(--paper); filter:drop-shadow(.18rem .18rem 0 rgba(45,36,28,.42)); }
+.pliego .x:focus-visible{ background:var(--pap); border-radius:.3rem; }
+/* what to do with it, under the perforation (23-12): buying is the one that matters, alone on its row (orange is only for a train that runs late and for now); telling home (WhatsApp) and reminding (the calendar) side by side under it, each with its
+   drawing. Buying is the flaps' blue; the other two, cards on the card; pressed, they go in */
+.pliego .comprar, .pliego .recorda, .pliego .avisa{ display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:max(3rem, 48px); box-sizing:border-box; border-radius:.3rem;
+  padding:.4rem .9rem; color:var(--shadow); text-decoration:none; white-space:nowrap; font:700 max(.98rem, 14px) var(--texto); background:#F8F2E4 var(--grain);
+  box-shadow:0 0 0 1px rgba(45,30,18,.35), 0 .14rem .16rem rgba(45,30,18,.4), inset 0 1px 0 rgba(255,255,255,.7); }
+.pliego .comprar{ grid-column:1 / -1; min-height:max(3.4rem, 52px); font-size:1.2rem; color:var(--paper);
+  background:linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,0) 50%, rgba(10,14,22,.12)) #33496A;
+  box-shadow:0 0 0 1px rgba(20,16,14,.6), 0 .16rem .2rem rgba(45,30,18,.5), inset 0 1px 0 rgba(255,255,255,.22); }
 .pliego .botones svg{ flex:none; width:1.25rem; height:1.25rem; } .pliego .comprar svg{ width:1.7rem; }
 .pliego .avisa:nth-last-child(1){ grid-column:1 / -1; } .pliego .comprar + .avisa:last-child{ grid-column:1 / -1; }
-.pliego .comprar:active, .pliego .recorda:active, .pliego .avisa:active{ filter:none; transform:translate(.18rem,.18rem); }
+.pliego .botones a:active{ transform:translateY(.08rem); box-shadow:0 0 0 1px rgba(45,30,18,.45), inset 0 .18rem .2rem rgba(30,20,12,.4); }
 .pliego:focus{ outline:none; }
 .pliego .x:focus-visible, .pliego .comprar:focus-visible, .pliego .recorda:focus-visible, .pliego .avisa:focus-visible{ outline:2px solid var(--shadow); outline-offset:2px; }

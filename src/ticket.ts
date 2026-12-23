@@ -3,7 +3,6 @@ import { news } from './notice';
 import { wagonSvg, busSheet } from './journey';
 import { LINE, lineStyle } from './towns';
 import { esc } from './html';
-import { tornTop } from './paper';
 import type { Trip } from './detail';
 
 // the train's sheet on a phone, as a ticket (23-12): on its paper the trip (when it leaves, both ends with their times,
@@ -32,7 +31,7 @@ function stops(t: Trip): string {
 }
 export function ticket(t: Trip): string {
   return `<div class="pliego" tabindex="-1"><button type="button" class="x" aria-label="Tancar">✕</button>
-    <div class="cos" style="clip-path:${tornTop(23)}"><h3 id="detalleH"><span class="pill" style="${lineStyle(t.line)}">${esc(t.line)}</span><span class="sr"> ${esc(t.from)} → ${esc(t.to)}</span> <span class="quan">${esc(t.when)}</span></h3>
+    <div class="cos"><h3 id="detalleH"><span class="pill" style="${lineStyle(t.line)}">${esc(t.line)}</span><span class="sr"> ${esc(t.from)} → ${esc(t.to)}</span> <span class="quan">${esc(t.when)}</span></h3>
     ${journeyPart(t)}
     ${delayPart(t)}
     ${t.bus ? busSheet(t.bus) : ''}

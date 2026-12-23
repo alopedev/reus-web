@@ -1,6 +1,7 @@
 import { grain as fineness, passes, sizes } from './pases';
 import { Color, ColorManagement, HalfFloatType, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { daylight, type Hour } from './light';
+import { enamel, tones } from './esmalt';
 import { PHONE } from './phone';
 import type { Weather } from './weather';
 import watercolorFrag from './shaders/watercolor.frag?raw';
@@ -66,7 +67,7 @@ export function build3D(): World | null {
       skyTop:{value:new Vector3()}, skyHor:{value:new Vector3()}, sunCol:{value:new Vector3()}, sunPos:{value:new Vector2()}, sunA:{value:.85},
       aspect:{value:1}, waspect:{value:1}, hor:{value:.42}, win:{value:new Vector4(.2,.3,.8,.8)}, wrad:{value:.04}, seats:{value:1},
       wallA:{value:new Vector3()}, wallB:{value:new Vector3()}, wood:{value:new Vector3()}, seat:{value:new Vector3()},
-      foldY:{value:0}, shade:{value:0}, wx:{value:0}, brd:{value:new Vector4(0,0,0,0)}, dep:{value:new Vector4(0,0,0,0)}, cel:{value:Array.from({length:CELLS}, () => new Vector4(0,0,0,0))}, txt:{value:[0,1,2,3,4].map(() => new Vector4(0,0,0,0))}, washAll:{value:0},
+      foldY:{value:0}, shade:{value:0}, wx:{value:0}, brd:{value:new Vector4(0,0,0,0)}, dep:{value:new Vector4(0,0,0,0)}, cel:{value:Array.from({length:CELLS}, () => new Vector4(0,0,0,0))}, esmalt:{value:new Vector3(1,1,1)}, txt:{value:[0,1,2,3,4].map(() => new Vector4(0,0,0,0))}, washAll:{value:0},
       tRoom:{value:null as unknown}, tRoomP:{value:null as unknown}, tPaper:{value:null as unknown}, overWin:{value:0},
       tDir:{value:dirRT.texture}, flowOff:{value:0}, fpx:{value:1}, flowP:{value:L},
       tPoster:{value:null as unknown}, posterOn:{value:0}, tWipe:{value:null as unknown}, vaho:{value:0}, aliento:{value:0}, still:{value:0} },
@@ -164,7 +165,7 @@ export function build3D(): World | null {
       // sides) our seat alone, close up over the window's lower-left corner (carriage.ts)
       room.layout(W/H, {x:U.win.value.x, y:U.win.value.y, z:U.win.value.z, w:U.win.value.w}, U.wrad.value, U.seats.value > .5, (U.dep.value.z - U.dep.value.x)/2*W/H);
       U.overWin.value = U.seats.value > .5 ? 0 : 1;
-      if(lit) room.render(FW, FH);
+      if(lit) paintRoom(FW, FH);
     }
     const fov = wa < 1.3 ? 50 : 40, hor = .42; U.hor.value = hor;
     const vfov = fov*Math.PI/180;
@@ -172,6 +173,19 @@ export function build3D(): World | null {
     LU.res.value.set(rw, rh); LU.waspect.value = wa; LU.hor.value = hor; LU.T2.value = 2*Math.tan(vfov/2);
   }
   let lit = '';
+  // the carriage painted, and its light read off the window's frame under the glass, right of the middle, where no seat
+  // stands: the boards let into the wall and the holders of the tickets are of that same piece (esmalt.ts)
+  function paintRoom(w: number, h: number){
+    room.render(w, h);
+    const win = U.win.value, px = new Uint8Array(4), read: number[][] = [];
+    for(let i = 0; i < 6; i++){
+      const at = (v: number, size: number) => Math.min(size - 1, Math.max(0, Math.round(v*size)));
+      renderer.readRenderTargetPixels(room.painted, at(win.x + (win.z - win.x)*(.5 + .07*i), room.painted.width), at(win.y - .017, room.painted.height), 1, 1, px);
+      read.push([px[0], px[1], px[2]]);
+    }
+    const light = enamel(read); U.esmalt.value.set(...light);
+    for(const [k, v] of Object.entries(tones(light))) hero.style.setProperty(k, v);
+  }
   function setTime(min: number){
     const p = daylight(min);
     // the same light as the one painted (all day long but in the 40-min blends): nothing to paint again (30-10)
@@ -182,7 +196,7 @@ export function build3D(): World | null {
     // the carriage's light: the night's, by how dark the wall gets (wallA, 0 by day, 1 at night)
     const l = .3*p.wallA[0] + .55*p.wallA[1] + .15*p.wallA[2];
     room.light(p, 1 - Math.min(1, Math.max(0, (l - .25)/.2)));
-    room.render(fine.width, fine.height);
+    paintRoom(fine.width, fine.height);
     const c = new Color();
     LU.skyTop.value.set(...p.top); LU.skyHor.value.set(...p.hor); LU.sunCol.value.set(...p.sun); LU.sunPos.value.set(...p.sunUV); LU.sunA.value = p.glow;
     c.set(p.dir[0]); LU.sunLight.value.set(c.r, c.g, c.b).multiplyScalar(p.dir[1]);

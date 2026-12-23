@@ -1,6 +1,10 @@
 :root{
   --grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .24  0 0 0 0 .16  0 0 0 .09 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
   --paper:#F1EADC; --shadow:#2D241C; --soft:#E2D6C2;
+  /* what is let into the wall, and the cards in it (Àlex 23-12, option B of three): the painted wall says its colours at
+     each hour (esmalt.ts); these are the day's. --llum is the light on a card: brighter up left, a wash pooled down right */
+  --crema:#D9CAA9; --cant:#F6E9C6; --ombra:#A1957D; --pap:#ECE1CA;
+  --llum:radial-gradient(110% 150% at 25% 10%, rgba(255,251,240,.5), rgba(255,251,240,0) 60%), radial-gradient(80% 120% at 95% 110%, rgba(150,112,70,.26), rgba(150,112,70,0) 65%), var(--grain);
   /* what you can press stands off the page with the ticket's hard offset shadow; pressing flattens it, and what is
      pressed (the train shown, the town chosen) is stamped in ink, --grano-sello being the ink's grain */
   --alzado-papel:.055em .055em 0 rgba(45,36,28,.34); --alzado-papel-hover:.09em .09em 0 rgba(45,36,28,.4);

@@ -2443,6 +2443,9 @@ async def check_hero(browser):
     errs += [f"weather: {e}" for e in await check_weather(browser)]
     errs += [f"foot: {e}" for e in await check_ruler_foot(browser)]
     errs += [f"board words: {e}" for e in await check_board_legible(browser)]
+    errs += [f"board: {e}" for e in await check_board_cream(browser)]
+    errs += [f"holders: {e}" for e in await check_holders(browser)]
+    errs += [f"sheets: {e}" for e in await check_sheet_cards(browser)]
     errs += [f"notices: {e}" for e in await check_avisos(browser)]
     errs += [f"live delay: {e}" for e in await check_retards(browser)]
     errs += [f"time: {e}" for e in await check_hora(browser)]
@@ -2915,6 +2918,63 @@ async def check_board_cream(browser):
             await page.close()
         day, _, night = light.values()
         if night > .62 * day: errs.append(f"{w}x{h}: at night the board's cream is {night / day:.2f} of the day's, expected it to dim with the carriage (≤ .62)")
+    return errs
+
+HOLDERS = """(() => { const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  return {board: box(document.querySelector('#sortides')), rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    all: [...document.querySelectorAll('.tk, #talons .talo')].map(e => ({what: e.classList[1] ?? 'ticket', hold: box(e), card: box(e.querySelector('.pp, .in')), turn: getComputedStyle(e).transform}))}; })()"""
+
+async def check_holders(browser):
+    """What is paper on the wall stands in a holder let into it (Àlex 23-12, option B of three: he saw no fit between the
+    board and the tickets): the route, «Compra», «Recorda» and the phone's «Agafa’l» are cards, straight, each in a frame
+    of the board's own cream all round it, at every hour; and at night the cards dim with the carriage."""
+    errs = []
+    for w, h in ((1440, 900), (390, 844)):
+        paper = []
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z"):
+            page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
+            c = await page.evaluate(HOLDERS); key = f"{w}x{h} at {at[11:16]} UTC"
+            shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
+            def patch(x0, y0, x1, y1):
+                px = [shot.getpixel((min(w - 1, x), min(h - 1, y))) for x in range(int(x0), max(int(x0) + 1, int(x1))) for y in range(int(y0), max(int(y0) + 1, int(y1)))]
+                return tuple(sorted(p[i] for p in px)[len(px) // 2] for i in range(3))
+            l, t, r, b = c["board"]; panel = patch(l + .3 * (r - l), b - .62 * c["rem"], l + .7 * (r - l), b - .4 * c["rem"])
+            if len(c["all"]) < 2: errs.append(f"{key}: {len(c['all'])} cards on the wall, expected the route's and a stub's")
+            for k in c["all"]:
+                (hl, ht, hr, hb), (l, t, r, b) = k["hold"], k["card"]
+                if k["turn"] not in ("none", "matrix(1, 0, 0, 1, 0, 0)"): errs.append(f"{key}: «{k['what']}» stands crooked in its holder ({k['turn']})")
+                rims = (l - hl, t - ht, hr - r, hb - b)
+                if k["what"] == "ticket": paper.append((at, luminance(patch(r - 9, t + 6, r - 3, b - 6))))
+                if not all(3 <= x <= 16 for x in rims): errs.append(f"{key}: the holder of «{k['what']}» shows {[round(x, 1) for x in rims]} px round its card, expected 3 to 16"); continue
+                for side, px in (("left", patch(hl + 1.5, t + 4, l - 1, b - 4)), ("right", patch(r + 1, t + 4, hr - 1.5, b - 4)), ("foot", patch(l + 4, b + 1, r - 4, hb - 1.5))):
+                    far = max(abs(a - z) for a, z in zip(px, panel))
+                    if far > 48: errs.append(f"{key}: the holder of «{k['what']}» is {px} at its {side}, the board {panel}: not the same piece")
+            await page.close()
+        day, _, night = [p for _, p in paper]
+        if night > .85 * day: errs.append(f"{w}x{h}: at night the ticket is {night / day:.2f} of the day's light, expected it to dim (≤ .85)")
+    return errs
+
+CARD = """(q => { const e = document.querySelector(q), sheet = e.closest('.sheet, .pliego'), c = getComputedStyle(e), s = getComputedStyle(sheet);
+  return {cut: c.clipPath, paper: c.backgroundColor, turn: s.transform, shadow: s.filter, wall: getComputedStyle(document.querySelector('.tk .pp')).backgroundColor}; })"""
+
+async def check_sheet_cards(browser):
+    """The sheets are the wall's cards, brought near (Àlex 23-12, option B): the same paper, cut straight, level, over a
+    soft shadow, never scissored paper on a hard one; and in the train's, «Compra a Renfe» is the blue of the flaps."""
+    errs = []
+    for w, h, sheets in ((1440, 900, ((".tk .town", "#selp .pp"), ('#days .full[data-dia="dia"]', "#dies .pp"))), (390, 844, (("#talons .talo", "#detalle .cos"),))):
+        page = await hero_page(browser, w, h)
+        for press, card in sheets:
+            await page.click(press); await page.wait_for_timeout(500); c = await page.evaluate(CARD, card)
+            blur = [float(x) for x in re.findall(r"([\d.]+)px", c["shadow"])]
+            if c["cut"] != "none": errs.append(f"{card}: its edge is cut by hand, expected straight")
+            if c["paper"] != c["wall"]: errs.append(f"{card}: its paper is {c['paper']}, the wall's cards {c['wall']}")
+            if c["turn"] not in ("none", "matrix(1, 0, 0, 1, 0, 0)"): errs.append(f"{card}: it lies crooked ({c['turn']})")
+            if len(blur) < 3 or blur[2] < 6: errs.append(f"{card}: its shadow is hard ({c['shadow']})")
+            if "detalle" in card:
+                r, g, b = [int(x) for x in re.findall(r"\d+", await page.evaluate("getComputedStyle(document.querySelector('#detalle .comprar')).backgroundColor"))[:3]]
+                if not b > r + 20: errs.append(f"«Compra a Renfe» is rgb({r}, {g}, {b}), expected the flaps' blue")
+            await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
+        await page.close()
     return errs
 
 async def check_ruler_foot(browser):
@@ -4463,6 +4523,7 @@ async def main():
         if sys.argv[1:] == ["tauler"]:
             failures += await check_board_legible(browser)
             failures += await check_board_cream(browser)
+            failures += await check_holders(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · tauler"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["barra"]:
             failures += await check_bar_tint(browser)

@@ -153,14 +153,9 @@ float washFront(vec2 uv){
   float washTop = foldY + shade*(1.08 - foldY);
   return uv.y - washTop - (fbm(uv*vec2(9.,6.)*vec2(aspect,1.) + 4.7) - .5)*.11;
 }
-// the boards let into the wall (Àlex 23-12, option B of three): cream like the window's frame, their flaps the seats' blue.
-// enamel(): the light on them, read off that frame as it is painted under the window, clear of the seats: gold by day,
-// rose at dusk. By night it is lifted a little, as if lit, so that their words in ink still read
-const vec3 CREAM = vec3(.85,.776,.64), FLAP = vec3(.275,.376,.498);
-vec3 enamel(){ vec3 w = vec3(0.);
-  for(int i=0;i<6;i++) w += texture2D(tRoomP, vec2(mix(win.x, win.z, .5 + .07*float(i)), win.y - .017)).rgb/6.;
-  float v = max(dot(w, vec3(.3,.55,.15)), .01);
-  return mix(w/CREAM, vec3(v/dot(CREAM, vec3(.3,.55,.15))), .3)*max(1., .67/v); }   // (some of its hue held back: lifted, the dusk's rose came out as salmon)
+// the boards let into the wall (Àlex 23-12, option B of three): cream like the window's frame, their flaps the seats'
+// blue, under the light read off that frame at this hour (esmalt, esmalt.ts)
+uniform vec3 esmalt; const vec3 CREAM = vec3(.85,.776,.64), FLAP = vec3(.275,.376,.498);
 #ifdef WASH_PASS
 // While the wall turns away only its wash changes. Rather than painting the whole wall again every frame, the wall is
 // kept painted twice, dry and fully washed (washAll), and this pass lays the wash between them: in the pigment model
@@ -289,7 +284,7 @@ void main(){
       float k = clamp(floor((xe+.04)/1.05), 0., 7.);
       float sdc = sdRR(vec2(xe - k*1.05 - .485, ye - .66), vec2(.485,.66), .07) + (fbm(uv*60.+k)-.5)*.03;
       float inC = (1.-smoothstep(0., .02, sdc))*inB;
-      vec3 lit = enamel(), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      vec3 lit = esmalt, blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
       col = mix(col, CREAM*lit, inB); edge *= 1. - inB; pen *= 1. - inB;   // nothing of the wall behind shows through it
       col = mix(col, CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.5, .5, -q.y/bhA.y)), (1.-smoothstep(0., .0016, abs(sdB+.0026)-.0026)));
       col = mix(col, FLAP*blau*(ye < .66 ? .9 : .73), inC);
@@ -304,7 +299,7 @@ void main(){
       float sdB = sdRR(q, bhA, .0095), sdSh = sdRR(q-vec2(.003,-.012), bhA, .0095);
       col *= 1. - .5*(1.-smoothstep(-.006, .026, sdSh))*step(0., sdB);
       float inB = 1.-smoothstep(0., .0022, sdB), px = 1.5/sres.y;
-      vec3 lit = enamel(), panel = CREAM*lit*(.94 + .12*fbm(uv*vec2(9.*aspect, 9.)+4.)), frame = CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.6, .6, -q.y/bhA.y)), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      vec3 lit = esmalt, panel = CREAM*lit*(.94 + .12*fbm(uv*vec2(9.*aspect, 9.)+4.)), frame = CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.6, .6, -q.y/bhA.y)), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
       panel *= 1. - .34*(1.-smoothstep(0., .03, bhA.y - q.y - .008));   // let into the wall: the rim's shade falls in it
       col = mix(col, mix(panel, frame, smoothstep(-.0062, -.0044, sdB)), inB); edge *= 1. - inB; pen *= 1. - inB;
       edge += ring(sdB, .0025)*.6 + ring(sdB + .0053, .0016)*.7*inB;

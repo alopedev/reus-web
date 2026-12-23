@@ -7,11 +7,10 @@ import type { Shown } from './shown';
 import type { Trip } from './detail';
 import { esc } from './html';
 import { whatsappUrl } from './home';
-import { tear } from './paper';
 import { dotText } from './dots';
 
-// the paper of a stub, torn off its ticket (06-11, option B): each one its own tear
-const paper = (seed: number) => `<span class="in" style="clip-path:${tear(seed)}">`;
+// a stub's card, in its holder on the wall (23-12; torn off a ticket until then)
+const CARD = '<span class="in">';
 // on a desktop (22-11, Àlex: option A of three) the stub prints what it is about in the dots of the ticket's machine,
 // over its verb: the train «R15 · 11:03» on «Compra», the alarm «15 MIN ABANS» on «Recorda»
 const printed = (dots: string, verb: string) => `<span class="tx"><span class="mx">${dotText(dots)}</span><span class="vb">${verb}</span></span>`;
@@ -35,12 +34,12 @@ const WAGON = '<svg viewBox="0 0 30 18" aria-hidden="true"><rect x="2" y="2.5" w
 // nowhere), for every train shown: the sheet of one gone or cancelled says so
 export function talons(s: Shown, phone: boolean): string {
   if(s.kind !== 'train') return '';
-  if(phone) return `<button type="button" class="talo agafa" aria-label="${esc(`Obre el tren de les ${s.trip.dep}`)}">${paper(3)}<i>${WAGON}</i><span>Agafa’l</span></span></button>`;
+  if(phone) return `<button type="button" class="talo agafa" aria-label="${esc(`Obre el tren de les ${s.trip.dep}`)}">${CARD}<i>${WAGON}</i><span>Agafa’l</span></span></button>`;
   const label = `Compra a Renfe el tren de les ${s.trip.dep} (s’obre en una altra pestanya)`;
-  const buy = !s.buy ? '' : `<a class="talo compra" href="${esc(s.buy)}" target="_blank" rel="noopener" aria-label="${esc(label)}">${paper(3)}<i>${TICKET}</i>${printed(`${s.trip.line} · ${s.trip.dep}`, 'Compra')}</span></a>`;
+  const buy = !s.buy ? '' : `<a class="talo compra" href="${esc(s.buy)}" target="_blank" rel="noopener" aria-label="${esc(label)}">${CARD}<i>${TICKET}</i>${printed(`${s.trip.line} · ${s.trip.dep}`, 'Compra')}</span></a>`;
   if(!s.remind) return buy;
   const away = /^https:/.test(s.remind), remind = `Afegeix el tren de les ${s.trip.dep} al teu calendari, amb un avís 15 min abans`;
-  return (buy && buy + ' ') + `<a class="talo recorda" href="${esc(s.remind)}" ${away ? 'target="_blank" rel="noopener"' : 'download'} aria-label="${esc(remind)}">${paper(14)}<i>${CLOCK}</i>${printed('15 MIN ABANS', 'Recorda')}</span></a>`;
+  return (buy && buy + ' ') + `<a class="talo recorda" href="${esc(s.remind)}" ${away ? 'target="_blank" rel="noopener"' : 'download'} aria-label="${esc(remind)}">${CARD}<i>${CLOCK}</i>${printed('15 MIN ABANS', 'Recorda')}</span></a>`;
 }
 
 // the train's sheet on a phone (detail.ts): its ways out as paper buttons. «Recorda-m’ho» (04-11, option A) is not

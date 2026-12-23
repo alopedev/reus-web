@@ -30,17 +30,22 @@
   0 0 .35em rgba(28,23,19,.9), 0 0 .35em rgba(28,23,19,.9), 0 0 .9em rgba(28,23,19,.65); }
 .brandBox{ position:relative; min-width:0; }
 
-/* one train ticket, cut out of paper: both ends of the trip, and the arrows to turn it around */
+/* a holder let into the wall, like a train seat's for its reservation (Àlex 23-12, option B of three): a frame of the
+   boards' cream, lit from above, and in it a card, cut straight, in the frame's shade. The route and the stubs' */
+.tk, .talo{ box-sizing:border-box; padding:.42rem; border-radius:.52rem .44rem .5rem .42rem / .46rem .5rem .42rem .52rem;
+  background:var(--grain), linear-gradient(178deg, var(--cant), var(--crema) 22%, var(--crema) 72%, var(--ombra));
+  box-shadow:0 0 0 1px rgba(45,30,18,.42), inset 0 1px .06rem rgba(255,248,230,.5), .05rem .3rem .5rem .02rem rgba(24,14,8,.5); }
+.tk .pp, .talo .in{ border-radius:.16rem; background:var(--llum), var(--pap);
+  box-shadow:0 0 0 1px rgba(45,30,18,.45), inset 0 .17rem .16rem rgba(50,36,25,.5), inset .06rem 0 .1rem rgba(50,36,25,.22); transition:box-shadow .12s, transform .12s; }
+/* one train ticket: both ends of the trip, and the arrows to turn it around */
 .tickets{ position:relative; display:flex; align-items:flex-start; }
-.tk{ box-sizing:border-box; position:relative; display:block; color:var(--shadow); transform:rotate(-1.5deg);
-  flex:none; filter:drop-shadow(.25rem .25rem 0 var(--shadow)); }
-.tk .pp{ display:block; background:#EFE6D2 var(--grain); padding:.75rem 2.75rem .75rem 1rem; clip-path:var(--cut); }
-.tk .stub{ position:absolute; top:.5rem; bottom:.5rem; right:1.9rem; border-left:1.5px dashed rgba(45,36,28,.45); }
+.tk{ position:relative; display:block; color:var(--shadow); flex:none; }
+.tk .pp{ display:flex; align-items:center; gap:1.1rem; padding:.7rem 2.9rem .7rem 1.1rem; }
+.tk .stub{ position:absolute; top:.85rem; bottom:.8rem; right:2.5rem; border-left:1.5px dashed rgba(45,36,28,.45); }
 /* on the stub, the day printed by the machine in dot matrix, on its side (dots.ts) */
-.tk .fecha{ position:absolute; top:0; bottom:0; right:0; width:1.9rem; display:flex; align-items:center; justify-content:center; pointer-events:none; }
-.tk .fecha svg{ flex:none; width:4.1rem; transform:rotate(-90deg); filter:blur(.12px); }
-.tk .k{ display:block; font-size:.93rem; opacity:.75; }
-.tk .route{ display:block; font-family:var(--serif); font-size:1.8rem; line-height:1.15; margin-top:.12rem; }
+.tk .fecha{ position:absolute; top:.1rem; bottom:0; right:.42rem; width:2.08rem; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.tk .fecha svg{ flex:none; width:3.05rem; transform:rotate(-90deg); filter:blur(.12px); }
+.tk .route{ display:block; font-family:var(--serif); font-size:1.8rem; line-height:1.15; }
 /* «Sants ⇄ Reus» never wraps (it is far short of the cap); a long town name (Puigverd de Lleida-Artesa de
    Lleida…) breaks onto its own lines instead of stretching the ticket past a readable width */
 .tk .route{ white-space:normal; overflow-wrap:break-word; max-width:18rem; }
@@ -190,9 +195,9 @@
   box-shadow:0 .05rem 0 rgba(0,0,0,.35); }
 .taco::before{ left:.55rem; } .taco::after{ right:.55rem; }
 .full{ position:relative; display:flex; padding:0; border:0; background:none; cursor:pointer; font:inherit; color:inherit;
-  filter:drop-shadow(.3rem .3rem 0 rgba(14,9,6,.9)); transition:filter .12s; }
+  filter:drop-shadow(.08rem .2rem .12rem rgba(24,14,8,.6)); transition:filter .12s; }
 .full .pp{ flex:1; display:flex; flex-direction:column; align-items:center; min-width:3.7rem; padding:0 .5rem .5rem; line-height:1;
-  background:#EFE6D2 var(--grain); color:#2D241C; transform-origin:50% 0; transition:transform .12s; }
+  background:var(--llum), var(--pap); color:#2D241C; transform-origin:50% 0; transition:transform .12s; }
 .full:not(.on) .pp{ transform:rotate(-2.5deg) translateY(.05rem); }
 /* the perforation it was torn from */
 .full .perf{ align-self:stretch; height:.32rem; margin-bottom:.12rem; border-bottom:1px dashed rgba(45,36,28,.2);
@@ -204,60 +209,40 @@
 .full[data-dia="dia"] i{ max-width:4.6rem; text-align:center; line-height:1.05; }
 .full b .cal{ display:block; height:1.6rem; width:auto; margin:.14rem auto .04rem; transform:rotate(-3deg);
   filter:drop-shadow(.06rem .07rem 0 rgba(45,36,28,.35)); }
-/* the corner that lifts, on the sheet that can be pressed */
-.full:not(.on)::after{ content:''; position:absolute; right:.1rem; bottom:.08rem; width:.5rem; height:.5rem;
-  background:linear-gradient(315deg, transparent 0 50%, #D5C8AE 50%); transform:rotate(-2.5deg);
-  filter:drop-shadow(-.04rem -.04rem .03rem rgba(45,36,28,.35)); }
-.full:hover{ filter:drop-shadow(.38rem .38rem 0 rgba(14,9,6,.9)); }
-.full:active, .full.on{ filter:none; }
+.full:hover{ filter:drop-shadow(.12rem .32rem .18rem rgba(24,14,8,.6)); }
+.full:active, .full.on{ filter:drop-shadow(0 .04rem .05rem rgba(24,14,8,.6)); }
 .full:active .pp, .full.on .pp{ transform:none; }
 .full.on{ cursor:default; }
-.full.on .pp{ background-color:#E8DECB; }
 .full.on b{ color:#B5361F; }
 .full:focus-visible{ outline:2px solid var(--paper); outline-offset:4px; border-radius:2px; }
-/* the stubs (A3, Àlex 18-10; talons.ts): what the highlighted time leads to, out on the wall. Ticket stubs torn
-   off along their perforation (06-11) with a notch on the right, a drawing of what they do behind a dotted line, and the verb; raised like everything that can
-   be pressed (the shadow on the link, the notches cut from the paper inside it, or the mask would cut the shadow
-   too). On a desktop over the highlighted time; on a phone in a row under the board, the day pad up by the ticket
-   (Àlex 18-10) */
+/* the stubs (A3, Àlex 18-10; talons.ts): what the highlighted time leads to, out on the wall: a card in its holder, a
+   drawing of what it does behind a dotted line, and the verb. Under the pointer the card comes up a little out of its
+   holder; pressed, it goes in */
 /* on a desktop just over the highlighted time (Àlex 18-10), out of the flow so the window keeps its height: the
    ruler lets .info hold it (the ruler is static here), and the board's top is .info's */
 .info{ position:relative; }
 .ruler{ position:static; }
 .cap{ display:none; grid-column:1 / -1; }
 .talons{ position:absolute; left:0; bottom:100%; display:flex; gap:.7rem; align-items:flex-start; margin-bottom:.7rem; }
-.talo{ display:inline-block; text-decoration:none; color:#2D241C; filter:drop-shadow(.22rem .22rem 0 rgba(14,9,6,.9));
-  transform:rotate(-1.5deg); transition:filter .12s, transform .12s; }
-.talo.recorda{ transform:rotate(1deg); }
+.talo{ position:relative; display:inline-block; text-decoration:none; color:#2D241C; }
 /* «Aquest» on a phone (05-11) is a button, the sheet's way in: the same paper, none of the button's own look */
-button.talo{ appearance:none; background:none; border:0; padding:0; margin:0; font:inherit; cursor:pointer; }
-.talo .in{ display:inline-flex; align-items:center; gap:.4rem; min-height:max(2.75rem, 44px); box-sizing:border-box; padding:.3rem .75rem .3rem .65rem;
-  font:700 .95rem var(--texto); white-space:nowrap;
-  /* torn off its ticket along the perforation (Àlex 06-11, option B of three; mockups in aquest/papel/): the left
-     edge torn by hand (clip-path from tear() in paper.ts, each stub its own) and paler where the fibres show; the
-     notch kept on the right; the light falling on a sheet not quite flat, and more grain, with a fibre */
-  padding-left:.85rem; box-shadow:inset .42rem 0 .18rem -.2rem #FBF7EE;
-  background:linear-gradient(168deg, rgba(255,252,244,.55), rgba(255,252,244,0) 45%, rgba(45,36,28,.07) 100%),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='90'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='.55 2.2' numOctaves='3' seed='9'/><feColorMatrix values='0 0 0 0 .35  0 0 0 0 .28  0 0 0 0 .2  0 0 0 .13 0'/></filter><rect width='90' height='90' filter='url(%23f)'/></svg>"),
-    #EFE6D2 var(--grain);
-  -webkit-mask:radial-gradient(circle at 100% 50%, transparent .3rem, #000 .32rem);
-  mask:radial-gradient(circle at 100% 50%, transparent .3rem, #000 .32rem); }
+button.talo{ appearance:none; border:0; margin:0; font:inherit; text-align:left; cursor:pointer; }
+.talo .in{ display:flex; align-items:center; gap:.4rem; min-height:2.75rem; box-sizing:border-box; padding:.3rem .8rem;
+  font:700 .95rem var(--texto); white-space:nowrap; }
 .talo .in > span{ text-shadow:.02rem .015rem 0 rgba(45,36,28,.25); }
 /* the dashed line is now the row of holes it was torn beside */
 .talo i{ display:inline-flex; padding-right:.55rem; line-height:0;
   background:radial-gradient(circle, rgba(45,36,28,.5) .055rem, transparent .07rem) right center / .2rem .19rem repeat-y; }
 .talo svg{ height:1.05rem; width:auto; }
-.talo:hover{ filter:drop-shadow(.3rem .3rem 0 rgba(14,9,6,.9)); }
-.talo:active{ filter:none; transform:translate(.15rem,.15rem) rotate(-1.5deg); }
-.talo.recorda:active{ transform:translate(.15rem,.15rem) rotate(1deg); }
-.talo:focus-visible{ outline:2px solid var(--paper); outline-offset:4px; border-radius:2px; }
+.talo:hover .in{ transform:translateY(-.1rem); box-shadow:0 0 0 1px rgba(45,30,18,.45), 0 .12rem .1rem rgba(50,36,25,.5), inset 0 .05rem .06rem rgba(50,36,25,.25); }
+.talo:active .in{ transform:none; box-shadow:0 0 0 1px rgba(45,30,18,.5), inset 0 .3rem .26rem rgba(50,36,25,.6), inset .12rem 0 .16rem rgba(50,36,25,.35); }
+.talo:focus-visible{ outline:2px solid var(--paper); outline-offset:3px; }
 /* «Compra» punched when pressed (option B, Àlex 20-10; timetable.ts): a hole on its dotted line, where the wall's
    shade shows through, and its chad (.xapa) falling to the floor; with reduced motion only the hole */
-.talo{ position:relative; }
 .talo i{ position:relative; }
 .talo.picat i::after{ content:''; position:absolute; right:-.11rem; top:50%; width:.42rem; height:.42rem; margin-top:-.21rem;
   border-radius:50%; background:#615140; box-shadow:inset .05rem .06rem 0 rgba(14,9,6,.55); }
-.talo .xapa{ position:absolute; display:block; width:.42rem; height:.42rem; margin:-.21rem 0 0 -.21rem; border-radius:50%; background:#EFE6D2; pointer-events:none;
+.talo .xapa{ position:absolute; display:block; width:.42rem; height:.42rem; margin:-.21rem 0 0 -.21rem; border-radius:50%; background:var(--pap); pointer-events:none;
   animation:cau .52s cubic-bezier(.4,0,1,1) .06s both; }
 @keyframes cau{ from{ opacity:1; transform:translate(0,0) rotate(0); } 70%{ opacity:1; transform:translate(.3rem,1.6rem) rotate(160deg); } to{ opacity:0; transform:translate(.45rem,2.5rem) rotate(220deg); } }
 /* on a desktop the stubs are a ticket's, in large (Àlex 22-11, option A of three; mockups in escritorio-ui/): bigger
@@ -265,10 +250,7 @@ button.talo{ appearance:none; background:none; border:0; padding:0; margin:0; fo
    the train («R15 · 11:03») on «Compra», the alarm («15 MIN ABANS») on «Recorda» (talons.ts). The phone's «Agafa’l»
    lives in #cap and keeps its size */
 .sortides .talons{ gap:.9rem; margin-bottom:.9rem; }
-.sortides .talo{ filter:drop-shadow(.25rem .25rem 0 rgba(14,9,6,.9)); }
-.sortides .talo:hover{ filter:drop-shadow(.33rem .33rem 0 rgba(14,9,6,.9)); }
-.sortides .talo:active{ filter:none; }
-.sortides .talo .in{ gap:.6rem; min-height:3.6rem; padding:.45rem 1.05rem .45rem 1rem; font-size:1.25rem; }
+.sortides .talo .in{ gap:.6rem; min-height:3.6rem; padding:.45rem 1.05rem .45rem .95rem; font-size:1.25rem; }
 .sortides .talo svg{ height:1.5rem; }
 .sortides .talo i{ padding-right:.7rem; }
 .talo .tx{ display:flex; flex-direction:column; gap:.32rem; align-items:flex-start; }
@@ -337,18 +319,19 @@ button:focus-visible, input:focus-visible{ outline:2px solid var(--paper); outli
 .pintada .in .tauler{ transform:none; transition:transform 1s ease; }
 @media (prefers-reduced-motion: reduce){ .pintada .tauler, .pintada .sortides{ transform:none; transition:none; } }
 
-.rec .s, .rec .c, .hours, .tk .k, .ticks .nowline span{ font-size:1.15rem; }
+.rec .s, .rec .c, .hours, .ticks .nowline span{ font-size:1.15rem; }
 #board .trip:not(.big) .pill{ font-size:1.15rem; }
 /* the desk: what goes with the train shown hangs from its board (23-12, the critic's second). Read across: which day,
-   which train, what to do with it. The day's pad on its left, the stubs coming out of its right edge as out of a machine */
+   which train, what to do with it. The day's pad on its left, on the wall by the window, and the stubs' holders
+   on its right, one under the other and as wide as each other */
 .sortides > .days, .sortides > .talons{ grid-area:auto; position:absolute; z-index:1; }
-.sortides > .days{ right:calc(100% + 1.5rem); top:.1rem; font-size:1.1em; }
-.sortides > .talons{ left:calc(100% - .35rem); right:auto; bottom:auto; top:.55rem; flex-direction:column; align-items:flex-start; gap:.75rem; margin:0; }
+.sortides > .days{ right:calc(100% + 1.25rem); top:0; font-size:1.1em; }
+.sortides > .talons{ left:calc(100% + .75rem); right:auto; bottom:auto; top:-.28rem; flex-direction:column; align-items:stretch; gap:.6rem; margin:0; }
 /* a screen nearly square has no wall beside the board: they go up beside the window */
 @media (max-aspect-ratio:13/10){
   .winCell{ position:relative; }
   .sortides > .days{ right:auto; left:0; top:auto; bottom:calc(100% + 1rem); }
-  .sortides > .talons{ left:auto; right:0; top:auto; bottom:calc(100% + 1rem); align-items:flex-end; }
+  .sortides > .talons{ left:auto; right:0; top:auto; bottom:calc(100% + 1rem); }
 }
 .rulerHead{ margin-bottom:1.6rem; }
 .ruler{ --vora:4rem; position:relative; margin-top:.2rem; }
@@ -366,14 +349,11 @@ button:focus-visible, input:focus-visible{ outline:2px solid var(--paper); outli
   .tickets{ justify-content:flex-start; flex-wrap:wrap; row-gap:.5rem; }
   /* the ticket a line lower (C of «simplify the phone», Àlex 24-11): without the word «Bitllet» (the cut paper, the
      arrows and the printed date already say it is a ticket), less paper above and below, the date printed smaller to fit */
-  .tk .k{ display:none; }
-  .tk .pp{ padding:.5rem 2.2rem .5rem .75rem; }
-  /* the paper is cut on its own layer: cut on .pp, a ticket this low clipped the 48 px a finger needs round its ends and
-     arrows to under 44 (check_reach) */
-  .tk .pp{ position:relative; z-index:0; background:none; clip-path:none; }
-  .tk .pp::before{ content:""; position:absolute; inset:0; z-index:-1; background:#EFE6D2 var(--grain); clip-path:var(--cut); }
+  .tk, .talo{ padding:.3rem; border-radius:.4rem; }
+  .tk .pp{ padding:.34rem 2.1rem .34rem .7rem; }
+  .tk .stub{ top:.55rem; bottom:.5rem; right:1.95rem; } .tk .fecha{ right:.3rem; width:1.65rem; }
   .tk .route{ font-size:1.25rem; max-width:12.5rem; }
-  .tk .fecha svg{ width:2.25rem; }
+  .tk .fecha svg{ width:1.9rem; }
   /* panoramic: as wide as the stage and as tall as what is left, never taller than wide. The painted frame
      (.022 of the screen's height around #win, watercolor.frag) needs room above and below, or it touches the tickets */
   #win{ width:calc(100cqw - 2.2rem); height:min(100cqh - 4.4vh - 1rem, (100cqw - 2.2rem) / 1.05); aspect-ratio:auto; border-radius:1.75rem; }
@@ -431,16 +411,17 @@ button:focus-visible, input:focus-visible{ outline:2px solid var(--paper); outli
   .cap .full b{ font:400 1.15rem/1 var(--serif); font-feature-settings:'lnum'; color:var(--paper); margin:0; padding:0; }
   .cap .full b .cal{ display:block; height:1.35rem; margin:0; transform:none; filter:none; }
   /* «un altre dia» is the desktop's word (Àlex, 22-11): here only its little calendar, or the day chosen */
-  .cap .full[data-dia="dia"] .pp{ opacity:1; background:#EFE6D2 var(--grain); padding:.28rem .42rem; border-radius:.12rem; box-shadow:0 .1rem .3rem rgba(20,14,10,.5); transform:rotate(1.5deg); } .cap .full[data-dia="dia"] b{ color:var(--shadow) !important; text-shadow:none; } .cap .full[data-dia="dia"] i{ display:none; }
+  .cap .full[data-dia="dia"]{ padding:.3rem; border-radius:.4rem; background:var(--grain), linear-gradient(178deg, var(--cant), var(--crema) 22%, var(--crema) 72%, var(--ombra));
+    box-shadow:0 0 0 1px rgba(45,30,18,.42), inset 0 1px .06rem rgba(255,248,230,.5), .05rem .3rem .5rem .02rem rgba(24,14,8,.5); }
+  .cap .full[data-dia="dia"] .pp{ opacity:1 !important; background:var(--llum), var(--pap); padding:.22rem .45rem; border-radius:.16rem; box-shadow:0 0 0 1px rgba(45,30,18,.45), inset 0 .17rem .16rem rgba(50,36,25,.5), inset .06rem 0 .1rem rgba(50,36,25,.22); } .cap .full[data-dia="dia"] b{ color:var(--shadow) !important; text-shadow:none; } .cap .full[data-dia="dia"] i{ display:none; }
   .cap .full i, .cap .full b{ text-shadow:0 1px 2px rgba(0,0,0,.45); }
   .cap .full:not(.on):hover .pp{ opacity:.9; }
   .cap .full.on .pp{ opacity:1; background:none; } .cap .full.on b{ color:var(--paper); }
-  .cap .full::after, .cap .full:not(.on)::after{ content:none; }
   .cap .full.on::after{ content:''; position:absolute; left:0; right:0; bottom:-.35rem; width:auto; height:.18rem; border-radius:.1rem; background:#E07A1F; transform:none; filter:none; }
   .cap .full::before{ content:''; position:absolute; left:-.4rem; right:-.4rem; top:50%; height:max(2.75rem, 44px); transform:translateY(-50%); }
   .cap .talons{ position:static; margin:0; }
   .cap .talo{ position:relative; }
-  .cap .talo .in{ min-height:0; padding:.25rem .7rem .25rem .6rem; }
+  .cap .talo .in{ min-height:0; padding:.3rem .7rem .3rem .6rem; }
   .cap .talo::before{ content:''; position:absolute; left:-.2rem; right:-.2rem; top:50%; height:max(2.75rem, 44px); transform:translateY(-50%); }
 }
 /* a phone held sideways (Àlex 12-10, option A): too short for the stacked hero, whose window shrank to a slit. Two
@@ -454,7 +435,7 @@ button:focus-visible, input:focus-visible{ outline:2px solid var(--paper); outli
   .winCell{ grid-column:1; grid-row:1 / 3; }
   #win{ width:min(100cqw, 100cqh * 1.25); height:min(100cqh, 100cqw / 1.1); }
   .info{ grid-column:2; grid-row:2; align-content:end; }
-  .tk .route{ font-size:1.35rem; } .tk .pp{ padding:.5rem 2.4rem .5rem .8rem; }
+  .tk .route{ font-size:1.35rem; }
 }
 /* a phone with Safari's bars: the frame needs less air than a tall screen gives it, and the window takes it */
 @media (max-width:700px) and (max-height:760px){

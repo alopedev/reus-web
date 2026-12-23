@@ -5,7 +5,6 @@ import { PHONE } from './phone';
 import { state } from './state';
 import { byId } from './dom';
 import { NET, BCN, FAST, altOf } from './time';
-import { rag } from './paper';
 import { closeSheet, closesSoftly, still } from './sheet';
 import { esc } from './html';
 
@@ -85,7 +84,6 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
         + `<span class="pills" aria-hidden="true">${r.lines.map(l => `<span class="pill" style="${lineStyle(l)}">${l}</span>`).join('')}</span></button>`; }).join('')}</div>`;
   }
   // the sheet is cut with scissors like the ticket: the shadow sits on .sheet, the ragged paper is .pp
-  const edge = `--cut:${rag(11)}`;
   // a step turns like a page (option B, Àlex 20-10): the old page is left where it was, inert, and slides away to one
   // side while the new one comes in from the other (forward, from the right). With reduced motion it just changes
   function draw(dir = 0): void {
@@ -100,7 +98,7 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
     }
     dialog.querySelectorAll('.sheet:not(.va)').forEach(s => s.remove());
     dialog.classList.toggle('pas', !!old); dialog.classList.toggle('enrere', dir < 0); dialog.classList.remove('escriu');
-    dialog.insertAdjacentHTML('beforeend', `<div class="sheet"><div class="pp" style="${edge}"><button type="button" class="x" aria-label="Tancar">✕</button>${body}</div></div>`);
+    dialog.insertAdjacentHTML('beforeend', `<div class="sheet"><div class="pp"><button type="button" class="x" aria-label="Tancar">✕</button>${body}</div></div>`);
   }
   const focusSel = (sel: string) => dialog.querySelector<HTMLElement>(sel)?.focus();
 

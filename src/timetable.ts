@@ -8,7 +8,6 @@ import { board } from './board';
 import { trams } from './trams';
 import { paintStrip } from './tira';
 import { talons } from './talons';
-import { cut, rag } from './paper';
 import { crossing } from './cross';
 import { setupChooser } from './chooser';
 import { setupDetail, type Trip } from './detail';
@@ -154,8 +153,8 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
     const html = ns.length ? stamp(ns) : unknown.length ? blank(unknown) : ''; shownNotices = ns;
     if(html === stamped) return;
     const tk = byId('tickets').querySelector<HTMLElement>('.tk')!, had = tk.querySelector('.segell:focus');
-    tk.querySelector('.segell')?.remove(); stamped = html; tk.classList.toggle('sellat', !!html);
-    if(html){ tk.insertAdjacentHTML('beforeend', html); if(had) tk.querySelector<HTMLElement>('.segell')?.focus({preventScroll:true}); }
+    tk.querySelector('.segell')?.remove(); stamped = html; 
+    if(html){ tk.querySelector('.pp')!.insertAdjacentHTML('beforeend', html); if(had) tk.querySelector<HTMLElement>('.segell')?.focus({preventScroll:true}); }
   }
   // «Avui · Després» (B3, Àlex 15-10; «Demà» became «Dia» on 22-11, option A, and «Després» that evening): two sheets of a tear-off calendar over the
   // ruler (dies.ts, `pad`), the day looked at pressed flat and the other raised. «Avui» goes back to now; «després» opens a calendar of the
@@ -173,7 +172,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   const dies = byId<HTMLDialogElement>('dies');
   function openDies(){
     const now = madridNow();
-    dies.innerHTML = `<div class="sheet"><div class="pp" style="--cut:${rag(17)}"><button type="button" class="x" aria-label="Tancar">✕</button>`
+    dies.innerHTML = `<div class="sheet"><div class="pp"><button type="button" class="x" aria-label="Tancar">✕</button>`
       + `${calendar(now.date, pickable(now, state), seen || now.date)}</div></div>`;
     dies.showModal();
     ((seen ? dies.querySelector<HTMLElement>('.dd[aria-current="true"]') : null) ?? dies.querySelector<HTMLElement>('.dd[data-day]:not(.avui)') ?? dies.querySelector<HTMLElement>('.dd.avui'))?.focus();
@@ -259,9 +258,8 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   // end the station chooser. The swap and both ends are rebuilt on every render() (route()), so
   // their listeners are delegated on the container instead of attached to elements that get replaced
   byId('tickets').innerHTML = `
-    <div class="tk" style="--cut:${cut(7)}">
-      <span class="pp"><span class="k">Bitllet</span>
-      <span class="route"></span></span><span class="stub" aria-hidden="true"></span><span class="fecha" aria-hidden="true"></span>
+    <div class="tk">
+      <span class="pp"><span class="route"></span></span><span class="stub" aria-hidden="true"></span><span class="fecha" aria-hidden="true"></span>
     </div>`;
   // the route is only rebuilt when it changes (the arrows, a new town), never on the countdown's refresh; a rebuilt
   // control hands the focus to its new self, so the arrows keep it after turning the trip around
