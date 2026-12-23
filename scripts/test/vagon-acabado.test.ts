@@ -18,3 +18,7 @@ test('the cabin case has no ruled lines across it', () => {
 test('at night the glass shows the strip light over the seats', () => {
   assert.match(read('shaders/watercolor.frag'), /the strip light/);
 });
+
+test('at night the crowns keep a faint moonlit edge, not a dark blot', () => {
+  assert.match(read('shaders/landscape.frag'), /c \+= vec3\([^)]*\)\*moon\*\(1\. - step\(\.5, wx\)\)/);
+});

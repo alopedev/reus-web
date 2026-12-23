@@ -510,6 +510,8 @@ void tree(vec2 p, int k, float r, float sz, float z, float pm, vec2 cpx){
   float back = LOW*LOW*(1. - step(.5, wx))*(1. - moon);
   float face = max(dot(normalize(p - cen + vec2(.0001)), normalize(vec2(sign(sunPos.x - .5 + .0001), .35))), 0.);   // towards where the sun is painted
   c += SUNL*.6*back*face*face*smoothstep(-.9*sz, -.03*sz, d)*(.6 + .4*fd);
+  // at night the moon does the same, cold and faint, so a crown is a shape with an edge and not a dark blot
+  c += vec3(.13, .15, .2)*moon*(1. - step(.5, wx))*(.35 + .65*face*face)*smoothstep(-.6*sz, -.02*sz, d)*(.5 + .5*fd);
   // the brush: round the whole crown when it is small; close up, each dab a straight touch at its own slant, so a big
   // crown is laid as many short touches and not one swirl (round each dab, it drew rings; 22-12)
   vec2 dd = k == 3 ? vec2(0., 1.) : fd > .5 ? vec2(cos(.6 + 1.9*hash(floor(dabC*7.))), sin(.6 + 1.9*hash(floor(dabC*7.)))) : vec2(-cpx.y, cpx.x) + vec2(.0001, 0.);
