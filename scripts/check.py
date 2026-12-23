@@ -1215,6 +1215,13 @@ async def check_sun_mist(browser):
         await page.route("https://api.open-meteo.com/**", weather); await page.route("**/api/avisos", no_notices); await page.route("**/api/retards", on_time)
         # the frozen timetable has no coordinates to ask the weather for: a weather case reads the day's
         await page.goto(parity_url if code is None else page_url); await page.wait_for_timeout(9000); await hero_settled(page); await page.wait_for_timeout(1500)
+        want = {None: "clear", 3: "cloudy", 61: "rain"}[code]
+        # the window as painted since the weather came, not the frame before it: on a slow runner one takes seconds
+        # (23-12: the sun of the fair weather, read as «in the rain»). Two on: the first of them is on the screen
+        try:
+            await page.wait_for_function("w => reus.tiempo() === w", arg=want, timeout=60000)
+            await page.wait_for_function("n => reus.paisatges() >= n", arg=await page.evaluate("reus.paisatges()") + 2, timeout=60000)
+        except Exception: errs.append(f"390x844: {what}: the window is not painted again once the weather is known ({await page.evaluate('reus.tiempo()')})"); await ctx.close(); continue
         state = await page.evaluate("""(() => { const r = document.getElementById('win').getBoundingClientRect(), now = new Date();
           const min = (now.getUTCHours() + 2) * 60 + now.getUTCMinutes(), l = reus.daylight(min, '2026-09-28');
           return {win: [r.left, r.top, r.width, r.height], uv: l.sunUV, glow: l.glow, mist: reus.vaho ? reus.vaho() : null, wx: reus.tiempo ? reus.tiempo() : null}; })()""")
@@ -1233,7 +1240,6 @@ async def check_sun_mist(browser):
                     and L + 4 < cx + .2 * H * math.cos(a / 20) < L + W - 4 and T + 4 < cy + .2 * H * math.sin(a / 20)])
         apart = math.dist(disc, sky)
         print(f"sun_mist: {what}: disc {[round(c) for c in disc]}, sky {[round(c) for c in sky]}, {apart:.0f} apart")
-        want = {None: "clear", 3: "cloudy", 61: "rain"}[code]
         if state["wx"] != want: errs.append(f"390x844: {what}: the window paints «{state['wx']}», expected «{want}» (the check proves nothing)"); continue
         least = {None: 45, 3: 20}.get(code)
         if least is not None and apart < least: errs.append(f"390x844: {what} hardly shows: disc {[round(c) for c in disc]} against the sky {[round(c) for c in sky]}, {apart:.0f} apart (≥ {least})")
@@ -4597,8 +4603,9 @@ async def main():
                 box = await page.evaluate("""(() => {
                   const r = s => document.querySelector(s).getBoundingClientRect();
                   const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
+                  // «.nx» and not the countdown: after the day's last train the board says «demà» alone (23-12, a run at 22:28)
                   return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
-                          texto: f('.soon, #board .nota'), serif: f('#dep')};
+                          texto: f('#board .nx, #board .nota'), serif: f('#dep')};
                 })()""")
                 if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
                 if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
