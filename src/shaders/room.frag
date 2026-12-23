@@ -3,7 +3,7 @@
 // then strokes along it with a darker rim where they dry), and the paper's tooth with the wall's broad washes
 // (PAPER_PASS). The watercolour pass (watercolor.frag) lays both like the rest of the wall.
 precision highp float;
-uniform sampler2D tRoom, tRoomN, tRaw, tDepth, tFlow; uniform vec3 eyeAt; uniform float unit; uniform vec2 sres; uniform float aspect; uniform vec4 win; uniform vec3 sunS;
+uniform sampler2D tRoom, tRoomN, tRaw, tDepth, tFlow, tBody; uniform vec3 eyeAt; uniform float unit; uniform vec2 sres; uniform float aspect; uniform vec4 win; uniform vec3 sunS;
 varying vec2 vUv;
 // the same noise as watercolor.frag's
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -30,7 +30,7 @@ void main(){
   float ao = clamp(1. - 2.4*hid/28., 0., 1.);
   // the daylight (at night the strip's) dies away from the window: the far ends of the bay in a deeper wash
   vec2 fw = max(abs(vUv - (win.xy + win.zw)*.5) - (win.zw - win.xy)*.5, 0.)*vec2(aspect, 1.);
-  c.rgb *= mix(vec3(1.10, 1.08, 1.04), vec3(.70, .70, .74), smoothstep(.02, 1.5, length(fw*vec2(1., .8))/unit));
+  c.rgb *= mix(vec3(1.10, 1.09, 1.06), vec3(.72, .73, .78), smoothstep(.02, 1.5, length(fw*vec2(1., .8))/unit));
   c.rgb /= max(c.a, .02);                                            // at an edge over the glass, the seat's own colour, not the hole's black
   gl_FragColor = vec4(c.rgb*mix(vec3(.30, .27, .32), vec3(1.), ao) + (hash(gl_FragCoord.xy) - .5)/200., c.a);
 }
@@ -46,14 +46,9 @@ void main(){
   float e = 1.5/1024., h = tooth(q);
   float hx = tooth(q + vec2(e, 0.)) - tooth(q - vec2(e, 0.)), hy = tooth(q + vec2(0., e)) - tooth(q - vec2(0., e));
   float k = 1. - (.5 - h)*.075;                                      // pigment settles in the tooth's pits
-  // broad washes across the wall, as if laid in six strokes from the top, darker where two overlap, with back-runs
-  float yy = uv.y + (fbm(vec2(uv.x*2.5, uv.y*3.) + 2.) - .5)*.05;
-  float band = floor(yy*6.), fb = fract(yy*6.);
-  float dens = .05*(hash(vec2(band, 3.1)) - .5) + (fbm(vec2(uv.x*1.8 + band, band)) - .5)*.16;
-  dens += .025*(1. - smoothstep(0., .12, fb));
-  float bl = fbm(P*2.2 + 9.);
-  dens += -.05*smoothstep(.5, .66, bl) + .04*ring(bl - .58, .03);
-  dens += .1*(fbm(q*4. + 5.) - .5);                                 // the paper's own mottling
+  // broad blooms of pigment, wider than anything drawn on it
+  float dens = (fbm(P*1.7 + 2.) - .5)*.22 + (fbm(P*5.5 + 9.) - .5)*.12;
+  dens += .04*(fbm(q*4. + 5.) - .5);                                 // the paper's own mottling
   k *= 1. - dens;
   // the tooth lit: the light comes the way the sun is, from where it is painted in the window (sunS.xy), parallel across the whole
   // wall; stronger the lower the sun (sunS.z), faint by moonlight (Àlex 08-11, idea 2 A). r: the factor the paint is
@@ -68,7 +63,8 @@ void main(){
 // which way the brush runs at each point: along the edges of the carriage's colours (their structure tensor) where
 // there are edges; elsewhere along each surface as it turns away from us (its facing, tRoomN), and in a nearly level,
 // wandering wash on what faces us
-float lum(vec2 p){ return dot(texture2D(tRoom, p).rgb, vec3(.3,.55,.15)); }
+// (what things are: their own colour, tBody, and how they face; never the light on them, or a patch of sun would be drawn round)
+float lum(vec2 p){ vec3 n = texture2D(tRoomN, p).rgb; return dot(texture2D(tBody, p).rgb, vec3(.3,.55,.15)) + .22*(n.g - n.r*.6); }
 vec3 tensor(vec2 q, vec2 px){
   float gx = lum(q+vec2(px.x,0.)) - lum(q-vec2(px.x,0.)), gy = lum(q+vec2(0.,px.y)) - lum(q-vec2(0.,px.y));
   return vec3(gx*gx, gy*gy, gx*gy);
@@ -106,13 +102,13 @@ vec2 flow(vec2 p){ return normalize(texture2D(tFlow, p).rg*2. - 1. + vec2(1e-5, 
 // the paint pulled along the brush: a colour averaged along the way it runs, so an edge comes out as one clean stroke
 // and what lies across it stays apart
 vec3 pull(vec2 p, vec2 F0, float len){
-  vec4 c = texture2D(tRoom, p); float n = c.a + 1e-3; vec3 c0 = c.rgb, acc = c0*n;   // the glass has no paint of its own (alpha 0)
+  vec4 c = texture2D(tRoom, p); float n = c.a + 1e-3; vec3 b0 = texture2D(tBody, p).rgb, acc = c.rgb*n;   // the glass has no paint of its own (alpha 0)
   for(int s = 0; s < 2; s++){
     vec2 q = p, F = F0*(s == 0 ? 1. : -1.);
     for(int i = 1; i <= 5; i++){
       q += F*len/5./sres;
       if(i == 3){ vec2 f = flow(q); F = f*sign(dot(f, F) + 1e-4); }   // the way turns with the shape
-      c = texture2D(tRoom, q); float w = (1. - float(i)/6.5)*c.a*(1. - smoothstep(.06, .22, length(c.rgb - c0)));   // never into another colour: it left a second line beside every edge
+      c = texture2D(tRoom, q); float w = (1. - float(i)/6.5)*c.a*(1. - smoothstep(.06, .22, length(texture2D(tBody, q).rgb - b0)));   // never into another colour: it left a second line beside every edge
       acc += c.rgb*w; n += w;
     }
   }
@@ -122,7 +118,7 @@ vec3 pull(vec2 p, vec2 F0, float len){
 // where it starts, in the colour it finds there (and only over its own surface: it dries out before another colour);
 // a later one covers an earlier one
 void strokes(vec2 q, float cs, float seed, inout vec3 col, inout float rim, float on){
-  vec2 cell = floor(q/cs + seed); vec3 here = col; float top = -1.;
+  vec2 cell = floor(q/cs + seed); vec3 here = col, own = texture2D(tBody, q/sres).rgb, face = texture2D(tRoomN, q/sres).rgb*2. - 1.; float top = -1.;
   vec3 best = col; float cover = 0., edge = 0.;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
     vec2 c = cell + vec2(float(i), float(j));
@@ -134,7 +130,8 @@ void strokes(vec2 q, float cs, float seed, inout vec3 col, inout float rim, floa
     float body = (1. - smoothstep(.72, 1., y))*(1. - smoothstep(.75, 1., x + .10*(noise(vec2(l.y*26., r1*40.)) - .5)));
     if(body <= .01 || r3 < top) continue;
     vec3 sc = texture2D(tRoom, cen/sres).rgb;
-    body *= 1. - smoothstep(.04, .13, length(sc - here));
+    body *= 1. - smoothstep(.04, .12, length(texture2D(tBody, cen/sres).rgb - own));
+    body *= smoothstep(.72, .93, dot(texture2D(tRoomN, cen/sres).rgb*2. - 1., face));   // nor round a corner: a stroke belongs to one face
     if(body <= .01) continue;
     float hair = .5 + .5*(noise(vec2(l.y*34. + r1*50., l.x*1.6)) - .5);   // the hairs of the brush
     top = r3; best = mix(sc, here, .35)*(.87 + .2*r2 + .10*hair); cover = body; edge = smoothstep(.55, .9, max(y, x))*body;
@@ -146,15 +143,15 @@ void main(){
   vec2 F = flow(p);
   float s = sres.y/900.;
   vec3 col = pull(p, F, 7.*s);
-  // where two colours meet the pigment pools on the darker side
-  vec3 bl = vec3(0.); float bn = 1e-3;
+  // where two things meet the pigment pools: on the darker one, and a little in a fold of one and the same
+  vec3 own = texture2D(tBody, p).rgb, n0 = texture2D(tRoomN, p).rgb*2. - 1.; float bl = 0., fold = 0., bn = 1e-3;
   for(int i = 0; i < 20; i++){
-    float a = float(i)*2.39996, r = 3.6*sqrt((float(i) + .5)/20.);
-    vec4 c = texture2D(tRoom, p + vec2(cos(a), sin(a))*r*s*px); bl += c.rgb*c.a; bn += c.a;
+    float a = float(i)*2.39996, r = 3.4*sqrt((float(i) + .5)/20.);
+    vec2 q = p + vec2(cos(a), sin(a))*r*s*px; vec4 c = texture2D(tBody, q); vec3 n = texture2D(tRoomN, q).rgb*2. - 1.;
+    bl += dot(c.rgb, vec3(.3,.55,.15))*c.a; fold += (1. - smoothstep(.55, .98, dot(n, n0)))*c.a; bn += c.a;
   }
-  bl /= bn;
-  float dl = dot(bl - col, vec3(.3,.55,.15)), e = smoothstep(.012, .075, dl);
-  // two layers of strokes that follow the shape, the second smaller and offset, glazed over it; on the bare wall only
+  float e = max(smoothstep(.02, .13, bl/bn - dot(own, vec3(.3,.55,.15))), .5*smoothstep(.12, .5, fold/bn));
+  // strokes that follow the shape, in three sizes, each glazed over the last; on the bare wall only
   // the breath of a wide brush, or the panels read as wood (22-12)
   float bare = smoothstep(.985, .998, texture2D(tRoomN, p).b*2. - 1.)*(1. - smoothstep(.03, .06, off(p)/unit));
   vec2 q = p*sres; float on = mix(.62, .16, bare), rim = 0.;

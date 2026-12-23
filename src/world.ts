@@ -6,6 +6,7 @@ import type { Weather } from './weather';
 import watercolorFrag from './shaders/watercolor.frag?raw';
 import landscapeFrag from './shaders/landscape.frag?raw';
 import { createRoom } from './room';
+import { shade } from './carriage';
 import { reduce } from './state';
 import { createVaho } from './vaho';
 
@@ -130,9 +131,11 @@ export function build3D(): World | null {
     const across = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };   // the subtitle's own words: its box runs on past them
     const texts = [...document.querySelectorAll('.sub, #cap, #board .trip, .hours')].map(e => e.className === 'sub' ? across(e) : e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
     rise.forEach(([e, t]) => { e.style.transform = t; }); void hero.offsetWidth; rise.forEach(([e, , tr]) => { e.style.transition = tr; });
-    U.txt.value.forEach((v: Vector4, i: number) => { const t = texts[i]; if(t) v.set(t.left/cw, 1-t.bottom/ch, t.right/cw, 1-t.top/ch); else v.set(0, 0, 0, 0); });
-    hero.style.transform = tilt;
     U.seats.value = (cw/ch > 1.15 && r.left > cw*.12) ? 1 : 0;
+    U.txt.value.forEach((v: Vector4, i: number) => { const t = texts[i]; if(!t) return void v.set(0, 0, 0, 0);
+      const box = { x: t.left/cw, y: 1-t.bottom/ch, z: t.right/cw, w: 1-t.top/ch };
+      const s = t.top < r.top ? box : shade(box, { x: r.left/cw, y: 1-r.bottom/ch, z: r.right/cw, w: 1-r.top/ch }, U.seats.value > 0); v.set(s.x, s.y, s.z, s.w); });
+    hero.style.transform = tilt;
     const k = s * .8 * (STACKED.matches ? 2 : 1);
     const rw = Math.max(2, Math.round(r.width*k)), rh = Math.max(2, Math.round(r.height*k));
     grain = rw / Math.max(1, r.width);

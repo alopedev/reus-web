@@ -3,7 +3,7 @@
 // the window's lower-left corner, cut by the screen's bottom edge below its armrest (Àlex, 07-11). `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, ARMREST } from '../../src/carriage.ts';
+import { plan, shade, ARMREST } from '../../src/carriage.ts';
 
 // a desktop's window (1440 × 900) and a phone's (390 × 844), as world.ts measures them: fractions of the screen, y up
 const A = 1440/900, desk = { x: .32, y: .40, z: .68, w: .78 };
@@ -112,4 +112,19 @@ test('the hammer hangs between the window and the seat, and the bin under the wi
   assert.ok(d.bin && near(d.bin[0], d.cx) && d.bin[1] < desk.y - .12*d.m);
   const p = plan(a, phone, false);
   assert.equal(p.hammer, null); assert.equal(p.bin, null);
+});
+
+// the shade behind the board's words: it falls to the floor and to the screen's edges, so that it reads as the foot of
+// the wall in shadow and not as a box laid under the text
+test('the shade behind the board runs to the floor and the sides', () => {
+  const win = { x: .3, y: .4, z: .7, w: .8 };
+  const s = shade({ x: .04, y: .2, z: .96, w: .33 }, win, false);
+  assert.ok(s.x < 0 && s.z > 1 && s.y < 0);
+  assert.equal(s.w, .33);
+  // on a wide screen only to the sides: below the rows the seats keep their light
+  assert.deepEqual(shade({ x: .04, y: .2, z: .96, w: .33 }, win, true), { ...s, y: .2 });
+});
+test('on a phone on its side it keeps to the board\'s column and never enters the glass', () => {
+  const s = shade({ x: .54, y: .3, z: .98, w: .5 }, { x: .02, y: .03, z: .5, w: .97 }, false);
+  assert.equal(s.x, .5); assert.ok(s.z > 1 && s.y < 0);
 });

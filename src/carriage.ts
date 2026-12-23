@@ -45,8 +45,9 @@ export function plan(A: number, win: Win, wide: boolean): Plan {
   const m = (win.w - win.y)/.75, floorY = win.y - .9*m, cx = (win.x + win.z)/2*A;
   const eye: Plan['eye'] = [A/2, .5, 1.7], { rack: rf, fits } = rack(floorY, m);
   const strip: Plan['strip'] = rf === null ? [floorY + 2.2*m, .5*m] : [rf - .012*m, .15*m];
-  // the panel round the window and the next bays' beyond it; a joint too near the screen's edge would read as a crack
-  const joints = [-2.52, -.84, .84, 2.52].map(k => cx + k*m).filter(x => x > -A && x < 2*A);
+  // the panel round the window and the next bays' beyond it; a joint too near the screen's edge would read as a crack,
+  // and on a phone on its side it would run behind the board
+  const joints = (wide ? [-2.52, -.84, .84, 2.52] : [-2.52, 2.52]).map(k => cx + k*m);
   if(wide){
     const seats: Seat[] = [];
     for(const s of [-1, 1] as const){
@@ -69,4 +70,10 @@ export function plan(A: number, win: Win, wide: boolean): Plan {
   ];
   // the weekend bag alone, in the gap right of the ticket: with the case one of the two was always cut by the edge
   return { m, floorY, cx, seats, eye, strip, joints, rack: rf, hammer: null, bin: null, luggage: fits ? { suitcase: null, bag: .762*A } : null };
+}
+
+// the shade the wall keeps behind the words of the board (watercolor.frag), from their box: out to the sides and,
+// on a phone, down to the floor (on a wide screen the seats' cushions keep their light between the rows and the ruler); or on a phone on its side, where the window stands beside the board, from the window's edge out
+export function shade(box: Win, win: Win, wide: boolean): Win {
+  return { x: box.x < win.z ? -.2 : win.z, y: wide ? box.y : -.2, z: 1.2, w: box.w };
 }
