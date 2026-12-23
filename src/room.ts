@@ -1,11 +1,15 @@
-// The carriage built in 3D (Àlex, 07-11: a Rodalies regional of today), lit by the window's light, then painted with
-// brush strokes (shaders/room.frag) that the watercolour pass (watercolor.frag) lays like the rest of the wall.
-// Where the seats, the camera and the lamp go: carriage.ts. Rendered only when the screen, the window or the light
-// change, never per frame: the watercolour pass reads the three targets below as they were left
-import { AmbientLight, BoxGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshNormalMaterial, NearestFilter, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, RGBAFormat, Scene, ShaderMaterial, ShapeGeometry, TorusGeometry, Vector2, Vector3, Vector4, WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from 'three';
+// The carriage built in 3D (Àlex, 07-11: a Rodalies regional of today; 22-12: after a class 449's moulded panels,
+// shelf and navy seats), lit by the window and by the light that runs under its shelf, then painted with brush strokes
+// (shaders/room.frag) that the watercolour pass (watercolor.frag) lays like the rest of the wall.
+// Where the seats, the camera and the light go: carriage.ts; the seats' outlines: seat.ts. Rendered only when the
+// screen, the window or the light change, never per frame: the watercolour pass reads the targets below as they were left
+import { AmbientLight, BoxGeometry, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DepthTexture, DirectionalLight, DoubleSide, ExtrudeGeometry, Group, LinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshNormalMaterial, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, ShapeGeometry, Shape, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4, WebGLRenderTarget, type BufferGeometry, type Material, type WebGLRenderer } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ARMREST, plan, type Win } from './carriage';
-import { ring, wallShape } from './wall';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { plan, type Win } from './carriage';
+import { pad } from './pad';
+import { arm, back, bracket, cloth, cushion, grow, outline, pan, shell, type P2 } from './seat';
+import { ring, rrect, wallShape } from './wall';
 import roomFrag from './shaders/room.frag?raw';
 
 const LUX = Math.PI;   // lights as in r128 (see world.ts)
@@ -29,29 +33,52 @@ export function createRoom(renderer: WebGLRenderer): Room {
   // the carriage as rendered, its edges smoothed: unsmoothed, the thin black rubber at the glass broke into dashes and
   // every edge into stairs of pixels, which the brush then traced (22-12)
   const raw = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter, samples: 4});
-  const normal = target(), painted = target(), paper = target();
-  painted.texture.minFilter = painted.texture.magFilter = NearestFilter;   // its strokes as sharp as painted
-  const normals = new MeshNormalMaterial();   // each surface's facing: which way the brush runs over it
+  const normal = target(), lit = target(), way = target(), painted = target(), paper = target();
+  normal.depthTexture = new DepthTexture(2, 2);   // how far each point stands off the wall: the shade in the corners (AO_PASS)
+    const normals = new MeshNormalMaterial();   // each surface's facing: which way the brush runs over it
   const scene = new Scene();
   const cam = new PerspectiveCamera(30, 1, .05, 50);
   let group = new Group(); scene.add(group);
-  let sunK = 1, sunBase = LUX, lampK = 0, lampBase = 0;
+  let sunK = 1, sunBase = LUX;
   const amb = new AmbientLight(0xffffff, .3*LUX); scene.add(amb);
   const sun = new DirectionalLight(0xffffff, LUX); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.0004;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -.0004; sun.shadow.normalBias = .006;
   scene.add(sun); scene.add(sun.target);
-  const glow = new PointLight(0xffffff, .5*LUX, 0, 1.2); scene.add(glow);   // the sky's light through the glass
-  const lamp = new PointLight(0xfff1d8, 0, 0, 2); scene.add(lamp);          // a phone at night: the strip light over our seat
-  const ceil = new DirectionalLight(0xffffff, .4*LUX); scene.add(ceil); scene.add(ceil.target);   // the ceiling's strip lights
-  const M = (c: number, opacity?: number) => new MeshLambertMaterial({ color: c, transparent: opacity !== undefined, opacity: opacity ?? 1 });
-  const mats = {
-    wall: M(0xb8b6b0), wallLow: M(0x8e8c88), lining: M(0xd2d0cb), rubber: M(0x2b2b2e),
-    seat: M(0x3a4552), cushionShade: M(0x252c35), head: M(0x56606c), shell: M(0x8f9194), base: M(0x2a2a2c),
-    alu: M(0xc9cdd1), glass: M(0xcfe0e6, .35), case: M(0x4f6478), pack: M(0xa8492c),
-    dark: M(0x1c1c1e), mapW: M(0xeeece6), line: M(0x8a6a4a),
+  const ceil = new DirectionalLight(0xffffff, .4*LUX); scene.add(ceil); scene.add(ceil.target);   // the light of the rest of the carriage, from over our shoulder
+  // two soft lights three has none of its kind for: the strip that runs the whole carriage under the shelf (an endless
+  // line: stripAt, its height and how far it stands off the wall) and the window's sky and land (an area, in 12 points)
+  const S = { stripAt:{value:new Vector2(1, .1)}, stripCol:{value:new Vector3()}, pane:{value:new Vector4(0, 0, 1, 1)}, skyCol:{value:new Vector3()}, landCol:{value:new Vector3()} };
+  const soft = <T extends Material>(mat: T): T => {
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, S);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix*vec4(transformed, 1.)).xyz;');
+      // the camera looks straight at the wall, unturned: a normal seen from it is the room's own
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vAt; uniform vec2 stripAt; uniform vec3 stripCol, skyCol, landCol; uniform vec4 pane;
+        vec3 softLight(vec3 p, vec3 n){
+          vec2 d = stripAt - p.yz; float r = max(length(d), .035);
+          vec3 c = stripCol*max(dot(n.yz, d)/r, 0.)*max(d.x/r, 0.)/r;
+          for(int j = 0; j < 3; j++) for(int i = 0; i < 4; i++){
+            vec2 f = (vec2(float(i), float(j)) + .5)/vec2(4., 3.);
+            vec3 q = vec3(mix(pane.xy, pane.zw, f), 0.) - p; float l = max(length(q), .06);
+            c += mix(landCol, skyCol, smoothstep(.25, .6, f.y))*max(dot(n, q)/l, 0.)*max(p.z/l, 0.)/(l*l)*(pane.z - pane.x)*(pane.w - pane.y)/12.;
+          }
+          return c;
+        }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += softLight(vAt, normalize(normal))*diffuseColor.rgb;`);
+    };
+    return mat;
   };
-  mats.wall.side = DoubleSide;
-  const add = (geo: BufferGeometry, mat: MeshLambertMaterial, x: number, y: number, z: number, parent: Object3D = group, cast = true) => {
+  const M = (c: number) => soft(new MeshLambertMaterial({ color: c }));
+  const mats = {
+    gap: M(0x5d574e), wall: M(0xe2d8c5), dado: M(0x9a8c79), trim: M(0xb9b1a3), lining: M(0xeee6d6), rubber: M(0x232225),
+    seat: M(0x4d6489), piping: M(0x26344f), head: M(0x3f5475), shell: M(0xd8cdb8), foot: M(0x34332f), cloth: M(0xf1ece0),
+    alu: M(0xc6c8c8), lip: M(0xe6dfd0), case: M(0x5f8f8a), caseRib: M(0x4c7773), pack: M(0xb5653a), packDark: M(0x6e3a22),
+    dark: M(0x242326), red: M(0xb8321f), hole: M(0x3a3732), lens: M(0xfff4dc),
+  };
+  const led = new MeshBasicMaterial({ color: 0xffffff });
+  mats.gap.side = DoubleSide;
+  const add = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, parent: Object3D = group, cast = true) => {
     const m = new Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
   };
   // the two painting passes, each a full-screen quad of room.frag
@@ -59,68 +86,121 @@ export function createRoom(renderer: WebGLRenderer): Room {
     const mat = new ShaderMaterial({ defines, uniforms: U, vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`, fragmentShader: roomFrag });
     const s = new Scene(); s.add(new Mesh(new PlaneGeometry(2, 2), mat)); return s;
   };
-  const U = { tRoom:{value:raw.texture}, tRoomN:{value:normal.texture}, sres:{value:new Vector2(2, 2)}, aspect:{value:1}, win:{value:new Vector4(0, 0, 1, 1)}, sunS:{value:new Vector3(.82, .82, 1)} };
-  const brushScene = quad({}), paperScene = quad({PAPER_PASS: ''}), flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const U = { tRaw:{value:raw.texture}, tRoom:{value:lit.texture}, tRoomN:{value:normal.texture}, tDepth:{value:normal.depthTexture}, tFlow:{value:way.texture}, eyeAt:{value:new Vector3(.5, .5, 1.7)}, unit:{value:.5}, sres:{value:new Vector2(2, 2)}, aspect:{value:1}, win:{value:new Vector4(0, 0, 1, 1)}, sunS:{value:new Vector3(.82, .82, 1)} };
+  const shadeScene = quad({AO_PASS: ''}), wayScene = quad({FLOW_PASS: ''}), brushScene = quad({}), paperScene = quad({PAPER_PASS: ''}), flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  const screw = (x: number, y: number, m: number) => add(new CylinderGeometry(.011*m, .013*m, .006*m, 14).rotateX(Math.PI/2), mats.trim, x, y, .012*m, group, false);
+  // a moulded panel: a rounded rectangle, a few millimetres proud of the wall behind it, with the window's opening
+  function panel(x0: number, y0: number, x1: number, y1: number, r: number, thick: number, mat: Material, hole?: () => Shape){
+    const p = new Shape(); rrect(p, x0, y0, x1, y1, r); if(hole) p.holes.push(hole());
+    const b = thick*.5;
+    return add(new ExtrudeGeometry(p, { depth: thick - b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 3, curveSegments: 10 }), mat, 0, 0, 0, group, false);
+  }
 
   function layout(A: number, win: Win, r: number, wide: boolean){
     scene.remove(group); group.traverse(o => { if(o instanceof Mesh) o.geometry.dispose(); });
     group = new Group(); scene.add(group);
     U.win.value.set(win.x, win.y, win.z, win.w); U.aspect.value = A; box = win; boxA = A; boxR = r;
-    const P = plan(A, win, wide), { m, floorY, cx } = P, rf = P.rack ?? 0;
+    const P = plan(A, win, wide), { m, floorY, cx } = P;
     sunK = wide ? 1 : .5;                                // on a phone the lit cushion sits under the texts
-    // the wall, with the window's opening; under the sill a darker panel
-    add(new ShapeGeometry(wallShape(A, win, r), 24), mats.wall, 0, 0, 0);
-    add(new BoxGeometry(A + 4, (win.y - .035) + 2, .01), mats.wallLow, A/2, (win.y - .035 - 2)/2, .004).castShadow = false;
-    // the lining round the window: a black rubber seal at the glass, a moulded grey frame standing off the wall
-    add(new ExtrudeGeometry(ring(win, A, r, 0, .009), {depth: .012, bevelEnabled: false, curveSegments: 16}), mats.rubber, 0, 0, 0);
-    add(new ExtrudeGeometry(ring(win, A, r, .009, .034), {depth: .018, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 3, curveSegments: 16}), mats.lining, 0, 0, 0);
-    add(new RoundedBoxGeometry((win.z - win.x)*A + .08, .014, .07, 2, .005), mats.lining, cx, win.y - .04, .035);   // the sill
-    // the line's map over the window: a white strip, the line, a dot per station
-    const mw = (win.z - win.x)*A*.78;
-    add(new BoxGeometry(mw*2, .024, .003), mats.mapW, cx, win.w + .052, .002, group, false);
-    add(new BoxGeometry(mw*2 - .02, .0035, .004), mats.line, cx, win.w + .052, .003, group, false);
-    for(let i = 0; i <= 11; i++) add(new CylinderGeometry(.004, .004, .005, 12).rotateX(Math.PI/2), mats.dark, cx - mw + .01 + i*(mw*2 - .02)/11, win.w + .052, .004, group, false);
-    // the rack: a glass shelf on aluminium brackets, a round front rail, a rail along the wall
-    const depth = .36*m;
+    S.stripAt.value.set(P.strip[0], P.strip[1]); S.pane.value.set(win.x*A, win.y, win.z*A, win.w);
+    // the wall: the gaps between its panels, then the panels, the middle one with the window's opening; under the sill
+    // a darker one all along, a metal bead where they meet (lower than the journey's names on the board)
+    const sill = win.y - .2*m, opening = () => { const h = new Shape(), g = .02*m; rrect(h, win.x*A - g, win.y - g, win.z*A + g, win.w + g, r + g); return h; };
+    add(new ShapeGeometry(wallShape(A, win, r), 24), mats.gap, 0, 0, 0);
+    const js = P.joints, g = .005*m;
+    for(let i = 0; i < js.length - 1; i++) panel(js[i] + g, sill, js[i + 1] - g, 1.3, .03*m, .012*m, mats.wall, js[i] < win.x*A && js[i + 1] > win.z*A ? opening : undefined);
+    if(js[0] > 0) panel(-.5, sill, js[0] - g, 1.3, .03*m, .012*m, mats.wall);
+    if(js[js.length - 1] < A) panel(js[js.length - 1] + g, sill, A + .5, 1.3, .03*m, .012*m, mats.wall);
+    for(const x of js) for(const dx of [-1, 1]) for(const v of [.12, .62]) screw(x + dx*.055*m, win.w - v*m, m);
+    add(new BoxGeometry(A + 4, sill + 1 - .012*m, .016*m), mats.dado, A/2, (sill - .012*m - 1)/2, .008*m, group, false);
+    add(new CapsuleGeometry(.009*m, A + 4, 4, 10).rotateZ(Math.PI/2), mats.alu, A/2, sill - .004*m, .014*m, group, false);
+    // round the window: a wide moulding that swells off the panel, then the black rubber that holds the glass, set in
+    const band = (i0: number, i1: number, z: number, deep: number, mat: Material) => {
+      const b = (i1 - i0)*m*.42;
+      add(toCreasedNormals(new ExtrudeGeometry(ring(win, A, r, i0*m + b, i1*m - b), { depth: .002*m, bevelEnabled: true, bevelThickness: deep*m, bevelSize: b, bevelSegments: 6, curveSegments: 20 }), 1), mat, 0, 0, z*m, group);
+    };
+    band(.018, .085, .012, .022, mats.lining);
+    band(0, .021, .012, .014, mats.rubber);
+    // the shelf for the luggage, moulded in one piece the whole length of the carriage: its underside, its rounded lip,
+    // the strip of light let into it, and over each bay a reading light and the air's grille
     if(P.rack !== null){
-      add(new BoxGeometry(A + 4, .004, depth), mats.glass, A/2, rf, depth/2, group, false);
-      add(new CylinderGeometry(.009, .009, A + 4, 16).rotateZ(Math.PI/2), mats.alu, A/2, rf, depth);
-      add(new CylinderGeometry(.005, .005, A + 4, 12).rotateZ(Math.PI/2), mats.alu, A/2, rf + .004, .006);
-      for(const s of [-1, 0, 1]){
-        const bx = cx + s*(s === 0 ? 0 : .965)*m;
-        if(bx > win.x*A - .02 && bx < win.z*A + .02) continue;   // on the wall between windows: never hanging over the glass
-        add(new BoxGeometry(.006, .012, depth), mats.alu, bx, rf - .006, depth/2);
-        add(new BoxGeometry(.006, .01, depth*1.1), mats.alu, bx, rf - .035, depth*.45).rotation.x = Math.atan2(.06, depth);
-        add(new BoxGeometry(.02, .05, .006), mats.alu, bx, rf - .05, .003);
+      const rf = P.rack, section: P2[] = [[-.02, -.012], [.10, -.016], [.24, -.012], [.33, .0], [.372, .022], [.378, .048], [.362, .062], [.342, .056], [.33, .034], [.24, .02], [.0, .014], [-.02, .012]];
+      const prof = outline(section, 5).map(q => [q[0]*m, q[1]*m] as P2);
+      // the outline runs away from the wall: turned so that its width lies along the carriage
+      add(pad(prof, -A - 2, 2, .001).rotateY(-Math.PI/2), mats.lip, 0, rf, 0);
+      add(new BoxGeometry(A + 4, .004*m, .045*m), led, A/2, rf - .0165*m, P.strip[1], group, false);
+      for(const s of [-1, 1]) for(const [du, w] of [[.42, .02], [.52, .02]] as const) {
+        add(new CylinderGeometry(1.5*w*m, 1.6*w*m, .010*m, 24), mats.trim, cx + s*du*m, rf - .012*m, .25*m, group, false);
+        add(new CylinderGeometry(w*m, w*m, .012*m, 20), mats.lens, cx + s*du*m, rf - .013*m, .25*m, group, false);
+      }
     }
-    }
-    // luggage: a cabin case lying on its side, a backpack
+    // the luggage: a ribbed cabin case lying on its side, with its handle and its corners
     if(P.luggage){
-      add(new RoundedBoxGeometry(.42*m, .17*m, .28*m, 4, .03*m), mats.case, P.bags, rf + .002 + .085*m, .17*m).rotation.y = .06;
-      add(new BoxGeometry(.43*m, .004, .004), mats.dark, P.bags, rf + .1*m, .17*m + .14*m + .001, group, false);   // the zip round its middle (three lines ruled across it read as a notebook)
-      add(new TorusGeometry(.03*m, .006*m, 8, 16, Math.PI), mats.dark, P.bags, rf + .17*m, .17*m);
-      for(const dz of [-.12, .12]) add(new CylinderGeometry(.022*m, .022*m, .02*m, 16).rotateZ(Math.PI/2), mats.dark, .215*m + P.bags, rf + .026*m, .17*m + dz*m);
-      add(new RoundedBoxGeometry(.3*m, .13*m, .24*m, 5, .055*m), mats.pack, P.bags + .125*A, rf + .002 + .065*m, .15*m).rotation.y = -.12;
-      add(new RoundedBoxGeometry(.2*m, .07*m, .03*m, 4, .015*m), mats.pack, P.bags + .125*A, rf + .045*m, .15*m + .125*m);
-      add(new BoxGeometry(.03*m, .14*m, .01*m), mats.dark, .06*m + P.bags + .125*A, rf - .03*m, depth + .012).rotation.z = .1;
+      const y = P.rack! + .02*m, { suitcase, bag: at } = P.luggage;
+      if(suitcase !== null){
+        const bag = new Group(); bag.position.set(suitcase, y, .19*m); bag.rotation.y = .05; bag.scale.setScalar(m); group.add(bag);
+        add(new RoundedBoxGeometry(.40, .165, .27, 5, .04), mats.case, 0, .083, 0, bag);
+        for(let i = 0; i < 6; i++) add(new RoundedBoxGeometry(.036, .1665, .2715, 4, .036*.45), mats.caseRib, -.1425 + i*.057, .083, 0, bag);
+        add(new TorusGeometry(.034, .008, 8, 18, Math.PI).rotateZ(Math.PI/2), mats.dark, -.202, .09, .06, bag);
+      }
+      // a weekend bag: a soft barrel in leather, two straps round it that rise into the handles
+      const sack = new Group(); sack.position.set(at, y, .185*m); sack.rotation.y = -.10; sack.scale.setScalar(.92*m); group.add(sack);
+      const end = outline([[-.115, .012], [-.05, .0], [.05, .0], [.115, .012], [.128, .07], [.108, .128], [.05, .156], [-.05, .156], [-.108, .128], [-.128, .07]], 5);
+      const across = (o: P2[], x0: number, x1: number, r: number, mat: Material) => add(pad(o, x0, x1, r, 5).rotateY(Math.PI/2), mat, 0, 0, 0, sack);
+      across(end, -.19, .19, .035, mats.pack);
+      for(const dx of [-.10, .10]) across(grow(end, .0035), dx - .014, dx + .014, .003, mats.packDark);
+      for(const z of [.05, -.05]){
+        const c = new CatmullRomCurve3([[-.10, .145, z], [-.094, .175, z*1.05], [-.06, .196, z*1.1], [0, .203, z*1.12], [.06, .196, z*1.1], [.094, .175, z*1.05], [.10, .145, z]].map(q => new Vector3(q[0], q[1], q[2])));
+        add(new TubeGeometry(c, 30, .0075, 8), mats.packDark, 0, 0, 0, sack);
+      }
+      for(const dx of [-.10, .10]) add(new CylinderGeometry(.009, .009, .006, 12).rotateX(Math.PI/2), mats.alu, dx, .075, .1335, sack, false);
     }
-    // the seats, in profile: cushion, a reclined backrest with its plastic shell, headrest, frame, the aisle armrest
+    // the hammer in its red holder by the window, the bin's lid under it
+    if(P.hammer){
+      const [x, y] = P.hammer;
+      add(new RoundedBoxGeometry(.082*m, .20*m, .016*m, 3, .008*m), mats.lining, x, y, .02*m);
+      add(new CapsuleGeometry(.0105*m, .115*m, 4, 12), mats.red, x, y - .012*m, .042*m);
+      add(new CapsuleGeometry(.0135*m, .030*m, 4, 12).rotateZ(Math.PI/2), mats.red, x, y + .058*m, .042*m);
+      for(const d of [-1, 1]) add(new CylinderGeometry(.001*m, .009*m, .016*m, 10).rotateZ(-d*Math.PI/2), mats.alu, x + d*.034*m, y + .058*m, .042*m);
+    }
+    if(P.bin){
+      const [x, y] = P.bin;
+      add(new RoundedBoxGeometry(.30*m, .20*m, .05*m, 4, .02*m), mats.trim, x, y, .025*m);
+      add(new RoundedBoxGeometry(.25*m, .055*m, .02*m, 3, .009*m), mats.hole, x, y + .052*m, .044*m, group, false);
+      add(new RoundedBoxGeometry(.25*m, .045*m, .03*m, 3, .01*m), mats.alu, x, y + .064*m, .052*m).rotation.x = -.35;
+    }
+    // the seats, in profile: a padded back in its plastic shell with a cloth over the headrest, the cushion on its
+    // pan, the padded arm on its bracket, piping round the padding and a seam where the headrest begins
+    const rim = (o: P2[], z: number, w: number, mat: Material, g: Group) => {
+      const c = new CatmullRomCurve3(o.filter((_, i) => i % 2 === 0).map(q => new Vector3(q[0], q[1], z)), true);
+      add(new TubeGeometry(c, o.length, w, 5, true), mat, 0, 0, 0, g, false);
+    };
+    const B = outline(back), C = outline(cushion);
     for(const s of P.seats){
       const g = new Group(); g.position.set(s.x, s.y0, 0); g.scale.set(s.dir*s.scale, s.scale, s.scale); group.add(g);
-      const w = .48, z0 = .05;
-      const at = (geo: BufferGeometry, mat: MeshLambertMaterial, u: number, v: number, rot = 0) => { const k = add(geo, mat, u, v, z0 + w/2, g); k.rotation.z = rot; return k; };
-      // on a phone our cushion sits behind the day's ruler: in shade, so its hours read (Àlex, 08-11)
-      at(new RoundedBoxGeometry(.54, .13, w, 4, .05), wide ? mats.seat : mats.cushionShade, .31, .45);
-      at(new RoundedBoxGeometry(.13, .74, w, 4, .05), mats.seat, .03, .82, .09);
-      at(new RoundedBoxGeometry(.04, .78, w + .01, 2, .015), mats.shell, -.035, .80, .09);
-      at(new RoundedBoxGeometry(.17, .22, w - .04, 4, .07), mats.head, -.02, 1.17, .09);
-      at(new BoxGeometry(.3, .22, w*.7), mats.base, .2, .27);
-      at(new RoundedBoxGeometry(.3, .07, .07, 4, .03), mats.head, .17, ARMREST).position.z = z0 + w - .02;
-      if(s.handle) at(new TorusGeometry(.055, .012, 8, 20, Math.PI), mats.alu, -.07, 1.29, .09).position.z = z0 + w - .03;
+      const z0 = .05, z1 = .53;
+      add(pad(B, z0, z1, .034, 5), mats.seat, 0, 0, 0, g);
+      add(pad(C, z0, z1, .034, 5), mats.seat, 0, 0, 0, g);
+      for(const o of [B, C]) rim(grow(o, -.0335*.45), z1 - .034*.12, .0042, mats.piping, g);
+      for(const v of [.985, .665]){   // the seams across its front
+        const f = B.reduce((q, t) => Math.abs(t[1] - v) < .02 && t[0] > q[0] ? t : q, [-1, v] as P2);
+        add(new CylinderGeometry(.0045, .0045, z1 - z0 - .075, 6).rotateX(Math.PI/2), mats.piping, f[0] - .0015, f[1], (z0 + z1)/2, g, false);
+      }
+      add(pad(outline(shell), z0 - .012, z1 + .014, .012, 4), mats.shell, 0, 0, 0, g);
+      add(pad(cloth(.0015), z0 + .055, z1 - .055, .001, 1), mats.cloth, 0, 0, 0, g);
+      add(pad(outline(pan), z0 + .01, z1 - .01, .015, 3), mats.shell, 0, 0, 0, g);
+      add(new RoundedBoxGeometry(.2, .34, .30, 2, .02), mats.foot, .25, .15, (z0 + z1)/2, g);
+      add(pad(outline(bracket), z1 + .004, z1 + .034, .008, 3), mats.shell, 0, 0, 0, g);
+      add(pad(outline(arm), z1 - .012, z1 + .05, .02, 4), mats.head, 0, 0, 0, g);
+      add(new CylinderGeometry(.021, .021, .008, 20).rotateX(Math.PI/2), mats.trim, .01, .615, z1 + .036, g, false);
+      if(s.handle){   // the grab handle on the shell's shoulder, for whoever walks down the aisle
+        const c = new CatmullRomCurve3([[-.052, .84, z1 + .01], [-.055, .86, z1 + .05], [-.072, .95, z1 + .056], [-.085, 1.04, z1 + .05], [-.086, 1.06, z1 + .01]].map(q => new Vector3(q[0], q[1], q[2])));
+        add(new TubeGeometry(c, 24, .0105, 10), mats.alu, 0, 0, 0, g);
+      }
     }
-    if(P.lamp){ lamp.position.set(P.lamp[0], P.lamp[1], P.lamp[2]); lamp.distance = P.lamp[3]; lampK = 1; } else lampK = 0;
     // the camera in front of the wall, an off-axis frustum so that the wall at z = 0 fills the screen exactly
-    const [ex, ey, ed] = P.eye, n = .05;
+    const [ex, ey, ed] = P.eye, n = .05; U.eyeAt.value.set(ex, ey, ed); U.unit.value = m;
     cam.position.set(ex, ey, ed); cam.rotation.set(0, 0, 0); cam.updateMatrixWorld();
     cam.projectionMatrix.makePerspective((0 - ex)*n/ed, (A - ex)*n/ed, (1 - ey)*n/ed, (0 - ey)*n/ed, n, 50);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
@@ -128,8 +208,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
     sun.position.set(cx - .35, win.w + .9, -1.4); sun.target.position.set(cx + .1, floorY + .3*m, .9);
     aimAt = { cx, cy: (win.y + win.w)/2, cushion: floorY + .5*m, m }; aim();
     const sc = sun.shadow.camera; sc.left = -2; sc.right = 2; sc.top = 2; sc.bottom = -2; sc.near = .1; sc.far = 6; sc.updateProjectionMatrix();
-    glow.position.set(cx, (win.y + win.w)/2, -.05);
-    ceil.position.set(A/2, 3, 3); ceil.target.position.set(A/2, 0, 0);
+    ceil.position.set(A/2 - .6, 2.4, 3); ceil.target.position.set(A/2, .3, 0);
   }
   // the light of the hour (daylight in light.ts): the sun and the sky through the window, the ceiling's LEDs; at night
   // the carriage lit from inside (night: 0 by day, 1 at night)
@@ -151,26 +230,34 @@ export function createRoom(renderer: WebGLRenderer): Room {
     // the shade blue, and by day the sun golden so the room takes the warmth of the hour; at night the moon, from
     // where it is painted. The brightest light is left as paper (watercolor.frag)
     sun.color.setRGB(p.sun[0], p.sun[1], p.sun[2]).lerp(new Color(1, .97, .9), .45);   // sunlit blue cloth reads paler and warm, not green
-    sun.color.lerp(new Color(.66, .76, 1), night).lerp(new Color(1, .78, .5), .7*day);
-    sunBase = (3.2*day + 1.7*night)*LUX; sun.shadow.radius = 3;   // crisp, as Àlex chose, but not cut with scissors
-    glow.color.setRGB(p.hor[0], p.hor[1], p.hor[2]).lerp(new Color(1, .9, .75), .4*day); glow.intensity = (.9*day + .1)*LUX;
-    lampBase = .3*night*LUX;
-    ceil.color.setRGB(.8, .86, 1).lerp(new Color(1, .86, .68), .7*day); ceil.intensity = (.22 + .2*night)*LUX;
-    amb.color.setRGB(.62, .68, .92).lerp(new Color(p.wallA[0], p.wallA[1], p.wallA[2]), .35).lerp(new Color(1, .8, .58), .75*day);
-    amb.intensity = (.5 - .25*night)*LUX;
+    sun.color.lerp(new Color(.78, .85, 1), night).lerp(new Color(1, .78, .5), .7*day);
+    sunBase = (1.5*day + .8*night)*LUX; sun.shadow.radius = 3;   // crisp, as Àlex chose, but not cut with scissors
+    // the sky's light through the window, blue above and the land's own colour below; the strip under the shelf, warm:
+    // a touch of it by day, at night the light the carriage is lit by; and the shade between them
+    const rgb = (v: Vector3, c: Color, k: number) => v.set(c.r*k, c.g*k, c.b*k);
+    const sky = new Color(p.hor[0], p.hor[1], p.hor[2]);
+    rgb(S.skyCol.value, sky.clone().lerp(new Color(.72, .86, 1), .35*day), .75*day + .12);
+    rgb(S.landCol.value, new Color(1, .84, .68).lerp(sky, night), .5*day + .04);
+    const warm = new Color(1, .93, .8).lerp(new Color(1, .82, .58), night);
+    rgb(S.stripCol.value, warm, .026 + .094*night); led.color.copy(warm).lerp(new Color(1, 1, 1), .5).multiplyScalar(.8 + .2*night);
+    ceil.color.setRGB(1, .96, .9).lerp(new Color(.7, .78, 1), .55*night); ceil.intensity = (.30 - .12*night)*LUX;
+    amb.color.setRGB(p.wallA[0], p.wallA[1], p.wallA[2]).lerp(new Color(1, .95, .88), .5*day).lerp(new Color(.42, .48, .72), .7*night);
+    amb.intensity = (.52 - .22*night)*LUX;
     // the paper's relief lit from the sun (or the moon, faintly) where it is painted (Àlex 08-11, idea 2 A); a low
     // sun rakes it a little more, not much, or the drawing loses its edges
     U.sunS.value.set(sunUV[0], sunUV[1], day*(.78 - .12*Math.min(1, Math.max(0, (sunUV[1] - .4)/.44))) + .35*night);
   }
   function render(W: number, H: number){
-    sun.intensity = sunBase*sunK; lamp.intensity = lampBase*lampK;
-    for(const t of [raw, normal, painted, paper]) t.setSize(W, H);
+    sun.intensity = sunBase*sunK;
+    for(const t of [raw, normal, lit, way, painted, paper]) t.setSize(W, H);
     U.sres.value.set(W, H);
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(raw); renderer.clear(); renderer.render(scene, cam);
     scene.overrideMaterial = normals;
     renderer.setClearColor(0x8080ff, 0); renderer.setRenderTarget(normal); renderer.clear(); renderer.render(scene, cam);
     scene.overrideMaterial = null; renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(lit); renderer.render(shadeScene, flat);
+    renderer.setRenderTarget(way); renderer.render(wayScene, flat);
     renderer.setRenderTarget(painted); renderer.render(brushScene, flat);
     renderer.setRenderTarget(paper); renderer.render(paperScene, flat);
   }
@@ -198,7 +285,7 @@ export function createRoom(renderer: WebGLRenderer): Room {
     // compile() reads each mesh's own material, never the scene's override: the facings' material is lent to one
     const any = group.children.find(o => o instanceof Mesh) as Mesh | undefined;
     if(any){ const own = any.material; any.material = normals; renderer.compile(scene, cam); any.material = own; }
-    for(const s of [brushScene, paperScene]) renderer.compile(s, flat);
+    for(const s of [shadeScene, wayScene, brushScene, paperScene]) renderer.compile(s, flat);
     render(raw.width, raw.height); renderer.setRenderTarget(null);   // and the shadows' depth material, before any draw
   }
   return { raw, painted, paper, layout, light, render, compile, coverage };

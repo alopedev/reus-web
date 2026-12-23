@@ -3,9 +3,23 @@
 // the brush, which needs no fine detail). `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passes } from '../../src/pases.ts';
+import { passes, sizes } from '../../src/pases.ts';
 
 test('the colour at the window grain, the brush direction at half', () => {
   assert.deepEqual(passes(800, 500), { colour: [800, 500], dir: [400, 250] });
   assert.deepEqual(passes(801, 3), { colour: [801, 3], dir: [401, 2] });
+});
+
+test('the still wall is painted at the screen\'s own fineness, the live window coarser', () => {
+  // an ordinary desktop screen: one size for both, nothing scaled
+  assert.deepEqual(sizes(1440, 900, 1), { live: [1440, 900], wall: [1440, 900] });
+  // a phone at 3 pixels to a point: the wall at 2, the window at 1.25 (its cost is every frame's)
+  assert.deepEqual(sizes(390, 844, 3), { live: [488, 1055], wall: [780, 1688] });
+});
+test('neither grows without end on a large screen, and both keep the screen\'s shape', () => {
+  for(const [w, h, d] of [[2560, 1440, 2], [1920, 1080, 2], [1440, 900, 2], [1024, 1366, 2]]){
+    const { live, wall } = sizes(w, h, d);
+    assert.ok(live[0]*live[1] <= 1.51e6 && wall[0]*wall[1] <= 4.02e6, `${w}x${h}@${d}: ${live} ${wall}`);
+    assert.ok(wall[0] >= live[0] && Math.abs(wall[0]/wall[1] - w/h) < .005);
+  }
 });

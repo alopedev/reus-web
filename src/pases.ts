@@ -5,3 +5,14 @@ export function passes(w: number, h: number): { colour: [number, number]; dir: [
   const half = (n: number) => Math.max(2, Math.ceil(n/2));
   return { colour: [w, h], dir: [half(w), half(h)] };
 }
+
+// the sizes the hero is painted at, in pixels: what lives (the window, and the whole wall while it paints in) at 1.25
+// to a point at most, since it is painted every frame; the wall at rest, painted once, at 2: at 1.25 a phone showed
+// the carriage's edges blurred and stepped (22-12). Each with a ceiling for large screens
+export function sizes(w: number, h: number, dpr: number): { live: [number, number]; wall: [number, number] } {
+  const at = (most: number, cap: number): [number, number] => {
+    const s = Math.min(dpr || 1, most, Math.max(Math.sqrt(cap/(w*h)), 0));
+    return [Math.max(2, Math.round(w*s)), Math.max(2, Math.round(h*s))];
+  };
+  return { live: at(1.25, 1.5e6), wall: at(2, 4e6) };
+}

@@ -1,4 +1,4 @@
-import { passes } from './pases';
+import { passes, sizes } from './pases';
 import { Color, ColorManagement, HalfFloatType, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { daylight, type Hour } from './light';
 import { PHONE } from './phone';
@@ -64,7 +64,7 @@ export function build3D(): World | null {
       foldY:{value:0}, shade:{value:0}, wx:{value:0}, brd:{value:new Vector4(0,0,0,0)}, txt:{value:[0,1,2,3,4].map(() => new Vector4(0,0,0,0))}, washAll:{value:0},
       tRoom:{value:null as unknown}, tRoomP:{value:null as unknown}, tPaper:{value:null as unknown}, overWin:{value:0},
       tDir:{value:dirRT.texture}, flowOff:{value:0}, fpx:{value:1}, flowP:{value:L},
-      tPoster:{value:null as unknown}, posterOn:{value:0}, tWipe:{value:null as unknown}, vaho:{value:0}, aliento:{value:0} },
+      tPoster:{value:null as unknown}, posterOn:{value:0}, tWipe:{value:null as unknown}, vaho:{value:0}, aliento:{value:0}, still:{value:0} },
     vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader: watercolorFrag,
   });
@@ -82,16 +82,20 @@ export function build3D(): World | null {
   // the painting is kept in `kept` and copied to the screen. Outside the window nothing moves once the wall is
   // painted (the wall, the board, the seats do not depend on the time of the landscape), and the watercolour pass
   // is most of the GPU's work: so a frame repaints only the window's box, unless the wall itself changes (the
-  // paint-in, a wash, a new size or light). The copy is exact: nearest texels, the same 8 bits per channel
-  const kept = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:NearestFilter, magFilter:NearestFilter, depthBuffer:false});
-  const copy = new ShaderMaterial({ uniforms:{ tKept:{value:kept.texture}, size:{value:new Vector2(2,2)} },
-    vertexShader:`void main(){ gl_Position=vec4(position.xy,0.,1.); }`,
-    fragmentShader:`uniform sampler2D tKept; uniform vec2 size; void main(){ gl_FragColor = texture2D(tKept, gl_FragCoord.xy/size); }` });
+  // paint-in, a wash, a new size or light). The wall at rest is painted once more, without its window, at the screen's
+  // own fineness (`fine`, sizes() in pases.ts): the copy lays it over the coarser live painting. On a screen where both
+  // are the same size the copy is exact: the same texels, the same 8 bits per channel
+  const board = () => new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:LinearFilter, magFilter:LinearFilter, depthBuffer:false});
+  const kept = board(), fine = board();
+  const copy = new ShaderMaterial({ uniforms:{ tKept:{value:kept.texture}, tFine:{value:fine.texture}, fineOn:{value:0} },
+    vertexShader:post.vertexShader,
+    fragmentShader:`uniform sampler2D tKept, tFine; uniform float fineOn; varying vec2 vUv;
+      void main(){ vec4 f = texture2D(tFine, vUv); gl_FragColor = vec4(mix(texture2D(tKept, vUv).rgb, f.rgb, f.a*fineOn), 1.); }` });
   const copyScene = new Scene(); copyScene.add(new Mesh(new PlaneGeometry(2,2), copy));
-  // while the wall turns away (a wash, see shelf.ts), the wall is also kept fully washed in `wet`, and the WASH_PASS
-  // of the same shader lays each frame's wash between the two: the watercolour still only repaints the window
-  const wet = new WebGLRenderTarget(2, 2, {format:RGBAFormat, minFilter:NearestFilter, magFilter:NearestFilter, depthBuffer:false});
-  const washU = { ...U, tDry:{value:kept.texture}, tWet:{value:wet.texture} };
+  // while the wall turns away (a wash, see shelf.ts), the wall is also kept fully washed in `wet` (and `fineWet`), and
+  // the WASH_PASS of the same shader lays each frame's wash between the two: the watercolour still only repaints the window
+  const wet = board(), fineWet = board();
+  const washU = { ...U, tDry:{value:kept.texture}, tWet:{value:wet.texture}, tFine:{value:fine.texture}, tFineWet:{value:fineWet.texture} };
   const washMat = new ShaderMaterial({ uniforms:washU, vertexShader:post.vertexShader, fragmentShader:'#define WASH_PASS\n' + watercolorFrag });
   const washScene = new Scene(); washScene.add(new Mesh(new PlaneGeometry(2,2), washMat));
   // wallKept/wetKept: the wall is painted in kept/wet; dryFresh/wetFresh: their window holds the latest landscape
@@ -102,12 +106,10 @@ export function build3D(): World | null {
   let grain = 0, wall = '';
   function resize(){
     const cw = innerWidth, ch = innerHeight;
-    let s = Math.min(devicePixelRatio||1, 1.25);
-    const cap = 1.5e6; if(cw*ch*s*s > cap) s = Math.sqrt(cap/(cw*ch));
-    const W = Math.max(2, Math.round(cw*s)), H = Math.max(2, Math.round(ch*s));
-    renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+    const { live: [W, H], wall: [FW, FH] } = sizes(cw, ch, devicePixelRatio), s = W/cw;
+    renderer.setPixelRatio(1); renderer.setSize(FW, FH, false);
     U.sres.value.set(W, H); U.aspect.value = W/H;
-    kept.setSize(W, H); wet.setSize(W, H); copy.uniforms.size.value.set(W, H);
+    kept.setSize(W, H); wet.setSize(W, H); fine.setSize(FW, FH); fineWet.setSize(FW, FH);
     // the wall's boxes at rest: a new size can come while the wall is turned away (iOS Safari's toolbar shrinks as
     // the page scrolls), and its tilt (shelf.ts) would put the window and the board elsewhere on the screen
     const tilt = hero.style.transform; hero.style.transform = '';
@@ -125,7 +127,8 @@ export function build3D(): World | null {
     // stayed 6 px off the letters)
     const b = document.querySelector('.tauler')?.getBoundingClientRect();
     if(b) U.brd.value.set(b.left/cw, 1-b.bottom/ch, b.right/cw, 1-b.top/ch);
-    const texts = [...document.querySelectorAll('.sub, #cap, #board .trip, .hours')].map(e => e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
+    const across = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };   // the subtitle's own words: its box runs on past them
+    const texts = [...document.querySelectorAll('.sub, #cap, #board .trip, .hours')].map(e => e.className === 'sub' ? across(e) : e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
     rise.forEach(([e, t]) => { e.style.transform = t; }); void hero.offsetWidth; rise.forEach(([e, , tr]) => { e.style.transition = tr; });
     U.txt.value.forEach((v: Vector4, i: number) => { const t = texts[i]; if(t) v.set(t.left/cw, 1-t.bottom/ch, t.right/cw, 1-t.top/ch); else v.set(0, 0, 0, 0); });
     hero.style.transform = tilt;
@@ -145,7 +148,7 @@ export function build3D(): World | null {
       // sides) our seat alone, close up over the window's lower-left corner (carriage.ts)
       room.layout(W/H, {x:U.win.value.x, y:U.win.value.y, z:U.win.value.z, w:U.win.value.w}, U.wrad.value, U.seats.value > .5);
       U.overWin.value = U.seats.value > .5 ? 0 : 1;
-      if(lit) room.render(W, H);
+      if(lit) room.render(FW, FH);
     }
     const fov = wa < 1.3 ? 50 : 40, hor = .42; U.hor.value = hor;
     const vfov = fov*Math.PI/180;
@@ -163,7 +166,7 @@ export function build3D(): World | null {
     // the carriage's light: the night's, by how dark the wall gets (wallA, 0 by day, 1 at night)
     const l = .3*p.wallA[0] + .55*p.wallA[1] + .15*p.wallA[2];
     room.light(p, 1 - Math.min(1, Math.max(0, (l - .25)/.2)));
-    room.render(kept.width, kept.height);
+    room.render(fine.width, fine.height);
     const c = new Color();
     LU.skyTop.value.set(...p.top); LU.skyHor.value.set(...p.hor); LU.sunCol.value.set(...p.sun); LU.sunPos.value.set(...p.sunUV); LU.sunA.value = p.glow;
     c.set(p.dir[0]); LU.sunLight.value.set(c.r, c.g, c.b).multiplyScalar(p.dir[1]);
@@ -191,14 +194,14 @@ export function build3D(): World | null {
     paint();
     washed = true;
   }
-  // the watercolour pass onto the screen. While the wall paints in, all of it, straight to the screen; once it is
-  // painted, all of it once into `kept`, then only the window's box, with a margin for the painted wobble of its
+  // the watercolour pass onto the screen. While the wall paints in, all of it, every frame; once it is painted, all of it once into `kept`, then only the window's box, with a margin for the painted wobble of its
   // edge (up to .003 of the screen) and its rounded corners. While it turns away, the same into `wet` (the wall
   // fully washed), and the wash is laid between the two (WASH_PASS); at rest `kept` is copied as it is
   function paint(){
     if(U.reveal.value < 1){
       wallKept = wetKept = false; share = 1; walls++;
-      renderer.setRenderTarget(null); renderer.render(postScene, postCam); return;
+      renderer.setRenderTarget(kept); renderer.render(postScene, postCam); copy.uniforms.fineOn.value = 0;
+      renderer.setRenderTarget(null); renderer.render(copyScene, postCam); return;
     }
     const W = kept.width, H = kept.height, w = U.win.value, m = .006;
     const x0 = Math.max(0, Math.floor((w.x - m)*W) - 2), y0 = Math.max(0, Math.floor((w.y - m)*H) - 2);
@@ -209,10 +212,11 @@ export function build3D(): World | null {
       target.scissorTest = !whole; target.scissor.set(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
       renderer.setRenderTarget(target); renderer.render(postScene, postCam); if(whole) walls++; return whole ? 1 : box;
     };
+    const still = (target: WebGLRenderTarget) => { U.still.value = 1; renderer.setRenderTarget(target); renderer.render(postScene, postCam); U.still.value = 0; };
     const shade = U.shade.value; share = 0;
-    U.shade.value = 0;
-    if(!wallKept || !dryFresh){ share += into(kept, !wallKept); wallKept = dryFresh = true; }
-    if(shade > 0 && (!wetKept || !wetFresh)){ U.washAll.value = 1; share += into(wet, !wetKept); wetKept = wetFresh = true; U.washAll.value = 0; }
+    U.shade.value = 0; copy.uniforms.fineOn.value = 1;
+    if(!wallKept || !dryFresh){ if(!wallKept) still(fine); share += into(kept, !wallKept); wallKept = dryFresh = true; }
+    if(shade > 0 && (!wetKept || !wetFresh)){ U.washAll.value = 1; if(!wetKept) still(fineWet); share += into(wet, !wetKept); wetKept = wetFresh = true; U.washAll.value = 0; }
     U.shade.value = shade;
     renderer.setRenderTarget(null); renderer.render(shade > 0 ? washScene : copyScene, postCam);
   }
