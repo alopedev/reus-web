@@ -997,8 +997,19 @@ async def check_magnet(browser):
         p = await rests(page)
         if not await page.evaluate("window.__moved"): errs.append(f"{name}: the page never finished the turn by itself, so the other scroll was not tried")
         elif abs(p - 1) > .002: errs.append(f"{name}: scrolled down to 80% while the page was finishing the turn up, it rests at {p:.0%} (expected 100%)")
-        # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page
-        await page.wait_for_timeout(3500)
+        # the page busy for five seconds just after the gesture (a slow device painting): it still finishes the turn. It
+        # counted 4 s from the hand by the clock, and left the wall half turned (CI 23-12: «rests at 35%»)
+        await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("""(() => { window.__held = 0; addEventListener('scrollend', () => { if(window.__held || reus.dropped() < .3) return;
+          window.__held = 1; const end = performance.now() + 5000; while(performance.now() < end); }, true); })()""")
+        await gesture(page, cdp, .35, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__held"): errs.append(f"{name}: the page was never held after the gesture (the check proves nothing)")
+        elif abs(p - 1) > .002: errs.append(f"{name}: held for 5 s just after the gesture, the page rests at {p:.0%} of the turn (expected 100%)")
+        await page.evaluate("window.__hingeLag.splice(0)")
+        # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page: once the last hand
+        # is long gone, counted as the page does, in time it is free (magnet.ts)
+        await page.evaluate("new Promise(done => { let n = 24; const f = () => --n ? setTimeout(f, 250) : done(); f(); })")
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})")
         p = await rests(page)
         if abs(p - .5) > .002: errs.append(f"{name}: a scroll by the page's code to 50% of the turn moves on its own to {p:.0%}")
@@ -1349,10 +1360,11 @@ async def check_table_asleep(browser):
         asleep = "document.getElementById('escena').classList.contains('dormida')"
         if not await page.evaluate(asleep): errs.append(f"{name}: the table's live layers run under the hero at load")
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})"); await hinge_caught_up(page)
-        try: await page.wait_for_function(f"!{asleep}", timeout=5000)
+        try: await page.wait_for_function(f"!{asleep}", timeout=40000)
         except Exception: errs.append(f"{name}: the table's live layers stay asleep while the wall turns")
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await hinge_caught_up(page)
-        try: await page.wait_for_function(asleep, timeout=5000)
+        # (told by the browser with its next frame, which GitHub's slowest runner took over 5 s to draw, 23-12)
+        try: await page.wait_for_function(asleep, timeout=40000)
         except Exception: errs.append(f"{name}: back on the hero, the table's live layers keep running")
         await page.close()
     return errs

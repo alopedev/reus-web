@@ -212,6 +212,8 @@ Generalizar la mesa, hecho: los textos se cambiaron el 06-10 y el billete de Rod
 
 ## Lecciones técnicas
 
+- Un plazo contado con el reloj («una mano en los últimos 4 s») falla en un aparato ocupado: el giro a la mesa se quedaba al 35 % si la página pasaba más de 4 s pintando justo después del gesto (23-12, visto en la CI). Cuéntalo solo mientras la página está libre: `recentHand` (`magnet.ts`), `patience` (`patience.ts`)
+- Un texto que cabe por un 3 % se parte en otra máquina: el sistema puede redondear el ancho de cada letra («L'Hospitalet de l'Infant» medía 224 px en la CI y 215 aquí; la línea, 221). Deja al menos un 4 %
 - El evento `close` de un `<dialog>` llega una tarea después de cerrarse: quien devuelve ahí el foco se lo quita a quien ya lo haya puesto en otro sitio (23-12, visto en la CI con el calendario). Las cinco hojas usan `givesFocusBack` (`sheet.ts`)
 - `extract_red.py` no da siempre el mismo resultado: recorre conjuntos, cuyo orden cambia con `PYTHONHASHSEED`. Un fallo del robot que sale unos días sí y otros no puede ser eso: reprodúcelo con varias semillas
 
