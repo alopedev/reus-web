@@ -10,7 +10,9 @@ import { reduce } from './state';
 import { createVaho } from './vaho';
 
 export interface World {
-  frame(dx: number, time: number, reveal: number): void;   // move the landscape by dx and paint it
+  frame(dx: number, time: number, reveal: number, timed?: boolean): void;   // move the landscape by dx and paint it
+  done(): boolean;                                         // the graphics card has finished the last timed frame
+  turning(): boolean;                                      // the wall is on its way to the table (shelf.ts)
   setTime(min: number): Hour;                              // light it for a time of day
   resize(): void;
   setWash(foldY: number, shade: number): void;             // the pigment wash on the wall (see shelf.ts)
@@ -180,7 +182,15 @@ export function build3D(): World | null {
     return p.name;
   }
   let offset = 0, washRaf = 0, washed = true;
-  function frame(dx: number, time: number, reveal: number){
+  // timed: the graphics card says when this frame is out of it (done()), for the pace of the landscape (pace.ts)
+  const gl = renderer.getContext() as WebGL2RenderingContext; let sent: WebGLSync | null = null;
+  function done(){
+    if(!sent) return true;
+    if(gl.clientWaitSync(sent, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
+    gl.deleteSync(sent); sent = null; return true;
+  }
+  const turning = () => U.shade.value > 0;
+  function frame(dx: number, time: number, reveal: number, timed = false){
     if(vh) U.aliento.value += (vh.breath.v - U.aliento.value)*.12;   // a breath on the glass thickens the mist
     offset += dx;
     LU.off.value = ((offset % P) + P) % P; LU.tq.value = time;
@@ -190,6 +200,7 @@ export function build3D(): World | null {
     dryFresh = wetFresh = false;
     paint();
     washed = true;
+    if(timed && !sent){ sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
   }
   // the watercolour pass onto the screen. While the wall paints in, all of it, straight to the screen; once it is
   // painted, all of it once into `kept`, then only the window's box, with a margin for the painted wobble of its
@@ -246,6 +257,6 @@ export function build3D(): World | null {
     ctx.drawImage(canvas, r.left*k, r.top*k, r.width*k, r.height*k, 0, 0, out.width, out.height);
     return out;
   }
-  return {frame, setTime, resize, setWash, setWeather, grain: () => grain, snap, painted: () => share, walls: () => walls,
+  return {frame, done, turning, setTime, resize, setWash, setWeather, grain: () => grain, snap, painted: () => share, walls: () => walls,
     carriage: () => ({ ...room.coverage(), seats: U.seats.value > .5 }), mist: () => vh ? vh.wiped() : null};
 }
