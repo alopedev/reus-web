@@ -1034,6 +1034,8 @@ async def check_sketch_first(browser):
     errs = []
     for lost in (False, True):
         page = await open_page(browser, viewport={"width": 390, "height": 726}, is_mobile=True, has_touch=True); sent = []
+        # the page gives the sketch 4 s and then paints without it: put off here, or on a slow runner it came first (23-12)
+        await page.add_init_script("(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 4000 ? 60000 : ms, ...a); })()")
         async def slow(route):
             await asyncio.sleep(4); sent.append(1)
             await (route.abort() if lost else route.continue_())
