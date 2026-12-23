@@ -2,7 +2,7 @@ import { reduce, state } from './state';
 import { madridNow, firstDay, lastDay, source, NET, bcnName, bcnShort } from './time';
 import { shown, looked, pickable, type Mark } from './shown';
 import { calendar, pad } from './dies';
-import { closeSheet, closesSoftly } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack } from './sheet';
 import { choose, type Choice } from './choose';
 import { board } from './board';
 import { trams } from './trams';
@@ -185,7 +185,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
     closeSheet(dies);
     pick(d.dataset.day === madridNow().date ? { kind: 'now' } : { kind: 'day', day: d.dataset.day! });
   });
-  dies.addEventListener('close', () => days.querySelector<HTMLElement>('[data-dia="dia"]')?.focus({ preventScroll: true }));
+  givesFocusBack(dies, () => days.querySelector<HTMLElement>('[data-dia="dia"]'));
   // the stubs by the pad (A3, Àlex 18-10; talons.ts): redrawn only when they change, so a stub keeps the focus
   const talonsEl = byId('talons');
   const talonsDraw = redrawer(talonsEl, f => f.classList[1] ? '.' + f.classList[1] : null);

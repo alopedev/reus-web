@@ -1,6 +1,6 @@
 // the privacy sheet (11-10): the signature on the inside of the notebook's cover opens it; a native <dialog> cut like
 // the chooser's (focus kept inside, Esc closes), and the focus goes back to the button
-import { closeSheet, closesSoftly } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack } from './sheet';
 import { byId, find } from './dom';
 
 export function setupPrivacy(): void {
@@ -11,5 +11,5 @@ export function setupPrivacy(): void {
     const t = e.target as HTMLElement;
     if(t.closest('.x')) closeSheet(dialog);
   });
-  dialog.addEventListener('close', () => button.focus({ preventScroll: true }));
+  givesFocusBack(dialog, () => button);
 }

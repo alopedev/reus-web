@@ -5,7 +5,7 @@ import { PHONE } from './phone';
 import { state } from './state';
 import { byId } from './dom';
 import { NET, BCN, FAST, altOf } from './time';
-import { closeSheet, closesSoftly, still } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack, still } from './sheet';
 import { esc } from './html';
 
 export interface Chooser { open(): void; openStation(): void }
@@ -151,9 +151,10 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
   vv?.addEventListener('scroll', () => { if(dialog.open && dialog.classList.contains('escriu')) fit(); });
   // once it has gone (the page behind is inert until then), the focus goes back to the ticket's end that opened it,
   // rebuilt by then if a town or a station was picked, and then stamped on the ticket (option B, Àlex 20-10)
+  const ends = (): HTMLElement | null => byId('tickets').querySelector<HTMLElement>(station ? '.end.bcn' : '.end.town');
+  givesFocusBack(dialog, ends);
   dialog.addEventListener('close', () => {
-    const end = byId('tickets').querySelector<HTMLElement>(station ? '.end.bcn' : '.end.town');
-    end?.focus();
+    const end = ends();
     if(picked && end && !still()){ end.classList.add('estampat'); end.addEventListener('animationend', () => end.classList.remove('estampat'), {once: true}); }
     picked = false; dialog.classList.remove('escriu');
   });

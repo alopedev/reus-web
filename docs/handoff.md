@@ -212,6 +212,7 @@ Generalizar la mesa, hecho: los textos se cambiaron el 06-10 y el billete de Rod
 
 ## Lecciones técnicas
 
+- El evento `close` de un `<dialog>` llega una tarea después de cerrarse: quien devuelve ahí el foco se lo quita a quien ya lo haya puesto en otro sitio (23-12, visto en la CI con el calendario). Las cinco hojas usan `givesFocusBack` (`sheet.ts`)
 - `extract_red.py` no da siempre el mismo resultado: recorre conjuntos, cuyo orden cambia con `PYTHONHASHSEED`. Un fallo del robot que sale unos días sí y otros no puede ser eso: reprodúcelo con varias semillas
 
 - Un check que compara dos lecturas del mismo sistema («tras asentarse» y «medido de nuevo») pasa si las dos están igual de mal: compara también con la fuente independiente (el tamaño que pide la escena). Y un check de tiempo de reloj con render por software mide la máquina: mide el contrato (la hoja se cierra cuando acaba su animación), no los milisegundos

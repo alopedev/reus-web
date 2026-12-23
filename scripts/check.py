@@ -2573,6 +2573,10 @@ async def check_days(browser):
         if w > 600:
             if b["rows"][0] != "R15 10:03 demà → 11:33": errs.append(f"{w}x{h}: tomorrow at 10:00, the board reads {b['rows']}, expected «R15 10:03 demà → 11:33» first")
             errs += [f"{w}x{h} tomorrow: {e}" for e in buy_link(b, SANTS_ID, REUS_TOWN, "29/09/2026")]
+        # a focus put somewhere else as soon as the calendar is gone stays there: its close event comes a task later
+        await page.click('#days .full[data-dia="dia"]'); await page.wait_for_timeout(300)
+        after = await page.evaluate("() => { document.getElementById('dies').close(); document.getElementById('t').focus(); return new Promise(r => setTimeout(() => r(document.activeElement?.id), 200)); }")
+        if after != "t": errs.append(f"{w}x{h}: a focus put on the ruler right after the calendar closes is taken away (now on «{after}»)")
         # the ruler keeps to that day: its last train is that day's
         await page.focus("#t")
         if not await page.evaluate("document.activeElement?.id === 't'"): errs.append(f"{w}x{h}: after the calendar closes the ruler takes no focus"); await page.close(); continue

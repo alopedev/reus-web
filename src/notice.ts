@@ -1,6 +1,6 @@
 import './styles/notice.css';
 import { byId } from './dom';
-import { closeSheet, closesSoftly } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack } from './sheet';
 import { lineStyle } from './towns';
 import { gist } from './avisos';
 import { esc } from './html';
@@ -69,6 +69,6 @@ export function setupNotice(): { open(ns: Notice[], read: string | null): void }
     const t = e.target as HTMLElement;
     if(t.closest('.x')) closeSheet(dialog);
   });
-  dialog.addEventListener('close', () => byId('tickets').querySelector<HTMLElement>('.segell')?.focus({ preventScroll: true }));
+  givesFocusBack(dialog, () => byId('tickets').querySelector<HTMLElement>('.segell'));
   return { open };
 }

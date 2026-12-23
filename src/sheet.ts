@@ -27,3 +27,12 @@ export function closesSoftly(dialog: HTMLDialogElement): void {
   dialog.addEventListener('cancel', e => { if(e.cancelable){ e.preventDefault(); closeSheet(dialog); } });
   dialog.addEventListener('click', e => { if(e.target === dialog) closeSheet(dialog); });
 }
+
+// once the dialog is closed, `to()` has the focus. Its close event comes a task after the dialog is gone: whoever has
+// already put the focus somewhere else keeps it
+export function givesFocusBack(dialog: HTMLDialogElement, to: () => HTMLElement | null | undefined): void {
+  dialog.addEventListener('close', () => {
+    const at = document.activeElement;
+    if(!at || at === document.body || dialog.contains(at)) to()?.focus({preventScroll: true});
+  });
+}

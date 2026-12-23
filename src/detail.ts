@@ -1,6 +1,6 @@
 import './styles/detail.css';
 import { byId } from './dom';
-import { closeSheet, closesSoftly } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack } from './sheet';
 import { news, type LineNews } from './notice';
 import type { TripBus } from './journey';
 import { ticket, journeyPart, delayPart } from './ticket';
@@ -49,6 +49,6 @@ export function setupDetail(): Detail {
   // and the reader (Àlex: «quita la x»): hidden until it gets the keyboard's focus
   closesSoftly(dialog);
   dialog.addEventListener('click', e => { if((e.target as HTMLElement).closest('.x')) closeSheet(dialog); });
-  dialog.addEventListener('close', () => byId('board').querySelector<HTMLElement>('.big')?.focus({preventScroll:true}));
+  givesFocusBack(dialog, () => byId('board').querySelector<HTMLElement>('.big'));
   return { open, refresh };
 }
