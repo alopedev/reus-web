@@ -3,7 +3,7 @@
 // the brush, which needs no fine detail). `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passes, sizes } from '../../src/pases.ts';
+import { grain, passes, sizes } from '../../src/pases.ts';
 
 test('the colour at the window grain, the brush direction at half', () => {
   assert.deepEqual(passes(800, 500), { colour: [800, 500], dir: [400, 250] });
@@ -22,4 +22,13 @@ test('neither grows without end on a large screen, and both keep the screen\'s s
     assert.ok(live[0]*live[1] <= 1.51e6 && wall[0]*wall[1] <= 4.02e6, `${w}x${h}@${d}: ${live} ${wall}`);
     assert.ok(wall[0] >= live[0] && Math.abs(wall[0]/wall[1] - w/h) < .005);
   }
+});
+
+test('a phone\'s small window is painted twice as fine; a tablet\'s big one no further than a frame can cost', () => {
+  assert.equal(grain(700, 400, 1, false), .8);          // a desktop
+  assert.equal(grain(353, 304, 1.25, true), 2);         // a phone: twice as fine
+  // a tablet upright has the phone's hero with a window seven times as big: 1.9 million points a frame, ten times a
+  // desktop's (23-12: on a slow machine a tap waited over a minute)
+  const k = grain(956, 780, 1, true);
+  assert.ok(k >= .8 && 956*780*k*k <= .75e6, `${k}`);
 });

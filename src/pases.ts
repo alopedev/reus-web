@@ -16,3 +16,11 @@ export function sizes(w: number, h: number, dpr: number): { live: [number, numbe
   };
   return { live: at(1.25, 1.5e6), wall: at(2, 4e6) };
 }
+
+// how fine the window's landscape is, in points painted per point of the page (s: the live painting's own scale). A
+// phone's hero has a small window, painted twice as fine: the strokes are sized in painted points and would read as
+// pixels. An upright tablet has that hero too, with a window as wide as the screen: there it stops at what a frame may cost
+export function grain(w: number, h: number, s: number, stacked: boolean): number {
+  const plain = s * .8;
+  return stacked ? Math.max(plain, Math.min(plain * 2, Math.sqrt(.7e6 / Math.max(1, w*h)))) : plain;
+}

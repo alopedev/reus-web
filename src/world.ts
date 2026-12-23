@@ -1,4 +1,4 @@
-import { passes, sizes } from './pases';
+import { grain as fineness, passes, sizes } from './pases';
 import { Color, ColorManagement, HalfFloatType, LinearFilter, LinearSRGBColorSpace, NearestFilter, Mesh, OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { daylight, type Hour } from './light';
 import { PHONE } from './phone';
@@ -104,8 +104,7 @@ export function build3D(): World | null {
   const washScene = new Scene(); washScene.add(new Mesh(new PlaneGeometry(2,2), washMat));
   // wallKept/wetKept: the wall is painted in kept/wet; dryFresh/wetFresh: their window holds the latest landscape
   let wallKept = false, wetKept = false, dryFresh = false, wetFresh = false, share = 1, walls = 0, scapes = 0, seen = '';
-  // a phone's hero (phone.ts; held sideways too) has a small window: its landscape is painted twice as fine, since
-  // the brush strokes are sized in the target's pixels and would read as pixels there
+  // a phone's hero (phone.ts; held sideways too) has a small window: its landscape is painted finer (grain in pases.ts)
   const STACKED = matchMedia(PHONE);
   let grain = 0, wall = '';
   function resize(){
@@ -139,7 +138,7 @@ export function build3D(): World | null {
       const box = { x: t.left/cw, y: 1-t.bottom/ch, z: t.right/cw, w: 1-t.top/ch };
       const s = t.top < r.top ? box : shade(box, { x: r.left/cw, y: 1-r.bottom/ch, z: r.right/cw, w: 1-r.top/ch }, U.seats.value > 0); v.set(s.x, s.y, s.z, s.w); });
     hero.style.transform = tilt;
-    const k = s * .8 * (STACKED.matches ? 2 : 1);
+    const k = fineness(r.width, r.height, s, STACKED.matches);
     const rw = Math.max(2, Math.round(r.width*k)), rh = Math.max(2, Math.round(r.height*k));
     grain = rw / Math.max(1, r.width);
     const pass = passes(rw, rh);

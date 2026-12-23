@@ -1000,11 +1000,15 @@ async def check_magnet(browser):
 async def check_sketch(browser):
     """The pencil sketch the page opens on covers the whole cover, not the window alone (Àlex 08-11): the paint reaches
     the wall bit by bit too, so early in the painting most of the wall is still the sketch, and at the end none of it
-    is. The clock runs 20 times slower (performance.now and the animation frames), so the moment can be read in
+    is. The clock runs 60 times slower (performance.now and the animation frames), so the moment can be read in
     software; reus.pintura(): how far the painting has got, 0–1."""
     errs = []
-    SLOW = """(() => { const k = 20, pn = performance.now.bind(performance), b = pn(), raf = requestAnimationFrame.bind(window);
-      performance.now = () => b + (pn() - b)/k; window.requestAnimationFrame = f => raf(t => f(b + (t - b)/k)); })()"""
+    # and it stops by itself at .12 until __go: on a slow runner the reading came when a third was painted (23-12)
+    SLOW = """(() => { const pn = performance.now.bind(performance), b = pn(), raf = requestAnimationFrame.bind(window);
+      let held = null, go = 0;
+      const now = t => { if(held === null){ const at = b + (t - b)/60; if(window.reus?.pintura?.() >= .12) held = at; return at; }
+        if(window.__go && !go) go = t; return go ? held + (t - go)/8 : held; };
+      performance.now = () => now(pn()); window.requestAnimationFrame = f => raf(t => f(now(t))); })()"""
     for name, opts in {"1440x900": dict(viewport={"width": 1440, "height": 900}),
                        "390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}.items():
         page = await open_page(browser, **opts); await page.add_init_script(SLOW)
@@ -1032,6 +1036,7 @@ async def check_sketch(browser):
         if os.environ.get("BOCETO_DUMP"): open(f"screenshots/boceto-{name}-{at:.2f}.png", "wb").write(png)
         if at > .3: errs.append(f"{name}: the painting was read too late ({at:.2f})")
         elif early < .75: errs.append(f"{name}: with the painting at {at:.2f}, only {early:.0%} of the wall is still the sketch (≥ 75 %)")
+        await page.evaluate("window.__go = true")
         for _ in range(600):
             if (await page.evaluate("reus.pintura()") or 0) >= 1: break
             await page.wait_for_timeout(250)
@@ -1579,7 +1584,8 @@ async def check_a11y(browser):
     # the 30 s refresh rewrites the countdown; the live region must stay quiet while the train shown is the same
     await page.evaluate("""window.__talk = 0; document.querySelectorAll('[aria-live]').forEach(l =>
       new MutationObserver(m => { window.__talk += m.length; }).observe(l, {childList: true, subtree: true, characterData: true}))""")
-    await page.clock.run_for(61000); await page.wait_for_timeout(300)
+    # fast_forward, not run_for: that one ran every animation frame of the minute, 1,800 landscapes to paint in software
+    await page.clock.fast_forward(61000); await page.wait_for_timeout(300)
     after = await page.evaluate(LIVE)
     talk = await page.evaluate("window.__talk")
     if after["dep"] == live["dep"] and talk: errs.append(f"the live region speaks {talk} times in a minute with the same train ({live['dep']})")
@@ -2147,8 +2153,13 @@ async def check_wall_kept(browser):
         await same_wall("after a new size mid-turn and back", margin=4)
         # another hour on the ruler: 23:00, another light on the wall
         at_night = "(() => { const t = document.getElementById('t'); t.value = 1380; t.dispatchEvent(new Event('input', {bubbles: true})); })()"
-        await page.evaluate(at_night); await still.evaluate(at_night)
-        await page.wait_for_timeout(2500); await still.wait_for_timeout(1500)
+        # each wall is read once it has been painted in that light, not after a fixed time: with no graphics card the
+        # landscape rests between frames (pace.ts), and the night's wall comes with the next one
+        for pg in (page, still):
+            n = await pg.evaluate("window.reus.parets()"); await pg.evaluate(at_night)
+            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=CLICK_MS)
+            except Exception: errs.append(f"{tag}: at another hour the wall is not painted again")
+            await pg.wait_for_timeout(1000)
         await same_wall("at another hour")
         errs += [f"{tag}: JS error: {e}" for e in jserr]
         await still.close(); await page.close()

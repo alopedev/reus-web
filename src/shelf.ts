@@ -3,7 +3,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { byId, find } from './dom';
 import type { World } from './world';
 import * as letters from './letters';
-import { settle } from './magnet';
+import { glide, settle } from './magnet';
 
 let world: World | null = null;   // the landscape, for the wash on the wall; null without WebGL
 
@@ -83,8 +83,8 @@ export function setupShelf(w: World | null): void {
 function createMagnet(follow: () => void){
   const HANDS = ['wheel', 'touchstart', 'touchmove', 'keydown', 'pointerdown'] as const;
   const ENDS = 'onscrollend' in window;
-  let byHand = -1e9, touching = false, lastY = scrollY, dir = 0, wait = 0, going: gsap.core.Tween | null = null;
-  const stop = () => { going?.kill(); going = null; };
+  let byHand = -1e9, touching = false, lastY = scrollY, dir = 0, wait = 0, going = 0;
+  const stop = () => { cancelAnimationFrame(going); going = 0; };
   const later = (ms: number) => { clearTimeout(wait); wait = window.setTimeout(finish, ms); };
   const hand = () => { byHand = performance.now(); stop(); clearTimeout(wait); };
   const down = () => { touching = true; }, up = () => { touching = false; if(!ENDS) later(200); };
@@ -92,9 +92,9 @@ function createMagnet(follow: () => void){
   function finish(){
     const p = dropped();
     if(touching || going || p <= 0 || p >= 1 || performance.now() - byHand > 4000) return;
-    const to = settle(p, dir) * tableRest(), k = {y: scrollY};
-    going = gsap.to(k, {y: to, duration: .3 + .4 * Math.abs(to - scrollY) / tableRest(), ease: 'power2.inOut',
-      onUpdate: () => { scrollTo({top: k.y, behavior: 'instant'}); follow(); }, onComplete: () => { going = null; }});
+    const to = settle(p, dir) * tableRest(), ms = 300 + 400 * Math.abs(to - scrollY) / tableRest(), at = glide(scrollY, to, ms), t0 = performance.now();
+    const step = () => { const t = performance.now() - t0; going = t < ms ? requestAnimationFrame(step) : 0; scrollTo({top: at(t), behavior: 'instant'}); follow(); };
+    going = requestAnimationFrame(step);
   }
   function scrolled(){
     if(scrollY !== lastY){ dir = Math.sign(scrollY - lastY); lastY = scrollY; }
