@@ -174,13 +174,14 @@ export function build3D(): World | null {
   }
   let lit = '';
   // the carriage painted, and its light read off the window's frame under the glass, right of the middle, where no seat
-  // stands: the boards let into the wall and the holders of the tickets are of that same piece (esmalt.ts)
+  // stands (or the bare wall right of it, where the glass reaches the foot of the screen: a phone held sideways): the boards let into the wall and the holders of the tickets are of that same piece (esmalt.ts)
   function paintRoom(w: number, h: number){
     room.render(w, h);
-    const win = U.win.value, px = new Uint8Array(4), read: number[][] = [];
+    const win = U.win.value, px = new Uint8Array(4), read: number[][] = [], under = win.y > .06;
     for(let i = 0; i < 6; i++){
       const at = (v: number, size: number) => Math.min(size - 1, Math.max(0, Math.round(v*size)));
-      renderer.readRenderTargetPixels(room.painted, at(win.x + (win.z - win.x)*(.5 + .07*i), room.painted.width), at(win.y - .017, room.painted.height), 1, 1, px);
+      const x = under ? win.x + (win.z - win.x)*(.5 + .07*i) : win.z + .06/U.aspect.value, y = under ? win.y - .017 : win.y + (win.w - win.y)*(.5 + .07*i);
+      renderer.readRenderTargetPixels(room.painted, at(x, room.painted.width), at(y, room.painted.height), 1, 1, px);
       read.push([px[0], px[1], px[2]]);
     }
     const light = enamel(read); U.esmalt.value.set(...light);

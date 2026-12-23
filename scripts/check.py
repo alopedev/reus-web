@@ -2894,9 +2894,10 @@ async def check_board_cream(browser):
     frame, with blue cells like the seats, never the near-black box. Its words are in ink and read at 4.5:1 on it, the
     small ones too, by day, at dusk and at night; and at night the cream dims with the carriage, it does not shine."""
     errs = []
-    for w, h in ((1440, 900), (390, 844)):
+    # held sideways, the window's foot is the screen's: the cream was read off the seat and came out mauve (23-12)
+    for w, h in ((1440, 900), (390, 844), (844, 390)):
         light = {}
-        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z"):
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z")[:1 if w == 844 else 3]:
             page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
             c = await page.evaluate(CREAM)
             await page.add_style_tag(content="#board, .brand, .talons, .days{visibility:hidden !important}"); await page.wait_for_timeout(300)
@@ -2906,7 +2907,7 @@ async def check_board_cream(browser):
                 return tuple(sorted(p[i] for p in px)[len(px) // 2] for i in range(3))
             l, t, r, b = c["board"]; key = f"{w}x{h} at {at[11:16]} UTC"
             panel = patch(l + .3 * (r - l), b - .62 * c["rem"], l + .7 * (r - l), b - .4 * c["rem"]); light[at] = luminance(panel)
-            if not (panel[0] > panel[2] and light[at] > .17): errs.append(f"{key}: the board's panel is {panel}, expected the wall's cream")
+            if not (panel[0] > 1.28 * panel[2] and light[at] > .17): errs.append(f"{key}: the board's panel is {panel}, expected the wall's cream")
             for name, cells in (("the board", c["cells"]), ("the name", c["name"])):
                 x0, y0, x1, y1 = cells[0]; k = patch(x0 + .3 * (x1 - x0), y0 + .2 * (y1 - y0), x1 - .3 * (x1 - x0), y0 + .4 * (y1 - y0))
                 if not (k[2] > k[0] + 12 and luminance(k) < .12): errs.append(f"{key}: a cell of {name} is {k}, expected the seats' blue")
@@ -2916,6 +2917,7 @@ async def check_board_cream(browser):
                 ratio = max(a, z) / min(a, z)
                 if ratio < 4.5 or a > z: errs.append(f"{key}: «{word['what']}» reads at {ratio:.1f}:1 {'light' if a > z else 'in ink'} on the board, expected ink at 4.5:1")
             await page.close()
+        if len(light) < 3: continue
         day, _, night = light.values()
         if night > .62 * day: errs.append(f"{w}x{h}: at night the board's cream is {night / day:.2f} of the day's, expected it to dim with the carriage (≤ .62)")
     return errs
