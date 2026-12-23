@@ -58,7 +58,7 @@ Rules checked:
      licence asks, with the days the timetable covers, says the regionals' live delay shows and credits Renfe's live
      feed and Open-Meteo (CC BY 4.0). Modo rápido: `python3 scripts/check.py red`.
   15. The hero B (docs/plan.md, 28-09): the site is called «Capacasa» (title and h1) with the subtitle «El tren cap
-     a casa, i el de tornada a Barcelona». One ticket, «Bitllet · Sants ▶▶▷ Reus»: the three arrows turn the trip around
+     a casa, i el de tornada a Barcelona». One ticket, «Sants ▶▶▷ Reus»: the three arrows turn the trip around
      (the route reads «Reus → Sants», the live region names the new train, the focus stays on them); the stub carries
      the day of the train shown, printed in dot matrix. A board of
      two trips, the first to leave and the one after it, regional or AVE (from Camp de Tarragona: Reus is in the Baix
@@ -1957,7 +1957,7 @@ TYPE_SIZES = """(() => {
   const add = (sel, role) => document.querySelectorAll(sel).forEach(el => { if(seen(el) && el.textContent.trim())
     out.push({ sel, role, text: el.textContent.trim().slice(0, 24), rem: Math.round(parseFloat(getComputedStyle(el).fontSize) / root * 100) / 100 }); });
   add('#board .trip .w', 'small'); add('#board .rec .s', 'small'); add('#board .rec .c', 'small'); add('#board .trip .st', 'small');
-  add('.hours span', 'small'); add('.ticks .nowline span', 'small'); add('.tk .k', 'small');
+  add('.hours span', 'small'); add('.ticks .nowline span', 'small');
   add('#board .trip:not(.big) .t', 'other'); add('#board .big .soon:not(.llarg)', 'other'); add('#board .big .pill', 'other');
   add('#board .big .arr', 'bigArr'); add('#dep', 'dep'); add('#talons .talo .vb', 'verb');
   const mx = [...document.querySelectorAll('#talons .talo .mx svg')].map(s => [s.dataset.t, Math.round(s.getBoundingClientRect().height / root * 100) / 100]);
@@ -1977,8 +1977,6 @@ async def check_type_scale(browser):
         page = await hero_page(browser, w, h, at="2026-09-28T07:20:00Z")
         r = await page.evaluate(TYPE_SIZES); await page.close()
         roles = {e["role"] for e in r["out"]}
-        # «Bitllet» leaves only the phone's ticket (C of «simplify the phone», Àlex 24-11)
-        if not any(e["sel"] == ".tk .k" for e in r["out"]): errs.append(f"{w}x{h}: the ticket no longer says «Bitllet»")
         for need in TYPE_SCALE:
             if need not in roles: errs.append(f"{w}x{h}: nothing of «{need}» on the board to measure")
         for e in r["out"]:
@@ -1995,7 +1993,7 @@ async def check_type_scale(browser):
     page = await hero_page(browser, 390, 844, at="2026-09-28T07:20:00Z")
     r = await page.evaluate(TYPE_SIZES); await page.close()
     for e in r["out"]:
-        if e["sel"] in (".hours span", ".tk .k") and abs(e["rem"] - .93) > .02:
+        if e["sel"] == ".hours span" and abs(e["rem"] - .93) > .02:
             errs.append(f"phone: {e['sel']} «{e['text']}» is {e['rem']} rem, the phone's is .93")
         if e["role"] == "dep" and abs(e["rem"] - 3.3) > .02: errs.append(f"phone: the highlighted time is {e['rem']} rem, the phone's is 3.3")
     if r["mx"]: errs.append(f"phone: «Agafa’l» prints {r['mx']}: it stays as it was")
@@ -2217,34 +2215,31 @@ async def check_wall_kept(browser):
 
 # the board's box, and whether its CSS still paints a panel and cells over the wall
 TAULER_JS = """(() => { const t = document.querySelector('.tauler'), r = t.getBoundingClientRect();
-  return {rect: [r.left, r.top, r.right, r.bottom], bg: getComputedStyle(t).backgroundColor,
+  const c = [...t.querySelectorAll('.celes i')].map(e => e.getBoundingClientRect());
+  return {rect: [r.left, r.top, r.right, r.bottom], flaps: [c[0].left, c[0].top, c[7].right, c[7].bottom], bg: getComputedStyle(t).backgroundColor,
     cells: getComputedStyle(t.querySelector('.celes')).visibility, gl: !!document.getElementById('gl')}; })()"""
 
 def painted_edges(img, rect):
-    """How far each edge of the board painted on the wall (dark on the light wall) falls from the board's box, in
-    px: scanned from the wall inwards along five lines per side, the first pixel at half the wall's brightness.
-    None for a side where nothing dark is painted."""
-    l, t, r, b = rect; W, H = img.size
-    def bright(x, y): p = img.getpixel((min(W - 1, max(0, int(x))), min(H - 1, max(0, int(y))))); return sum(p[:3]) / 3
-    def edge(points):
-        ref = sorted(bright(x, y) for x, y in points[:5])[2]
-        return next((i for i, (x, y) in enumerate(points) if bright(x, y) < .5 * ref), None)
+    """How far each edge of the row of flaps painted on the wall (blue, on the cream board; Àlex 23-12, option B) falls
+    from the box of the cells, in px: scanned inwards from the board's frame along five lines per side, the first blue
+    pixel. None for a side where no flap is painted."""
+    l, t, r, b = rect; W, H = img.size; d = 10
+    def blue(x, y): p = img.getpixel((min(W - 1, max(0, int(x))), min(H - 1, max(0, int(y))))); return p[2] > p[0] + 12
     out = {}
     for side in ("top", "bottom", "left", "right"):
-        d = int(min(16, t - 1 if side == "top" else H - b - 1 if side == "bottom" else l - 1 if side == "left" else W - r - 1))
         found = []
-        for f in (.2, .35, .5, .65, .8):
+        for f in (.2, .35, .56, .65, .8):   # none of them on a hinge or between two cells
             x, y = l + (r - l) * f, t + (b - t) * f
             pts = {"top": [(x, t - d + i) for i in range(2 * d)], "bottom": [(x, b + d - i) for i in range(2 * d)],
                    "left": [(l - d + i, y) for i in range(2 * d)], "right": [(r + d - i, y) for i in range(2 * d)]}[side]
-            i = edge(pts)
+            i = next((i for i, p in enumerate(pts) if blue(*p)), None)
             if i is not None: found.append(i - d)
         out[side] = sorted(found)[len(found) // 2] if len(found) >= 3 else None
     return out
 
 async def board_painted(page, label):
     """The board is painted on the wall by the watercolour (Àlex, 10-10, option A): its CSS paints no panel and
-    no cells, and with the whole board hidden the wall still shows it, its edges on the board's box."""
+    no cells, and with the whole board hidden the wall still shows it, its flaps on their boxes."""
     errs = []
     s = await page.evaluate(TAULER_JS)
     if not s["gl"]: return [f"{label}: no WebGL in this browser, the painted board cannot be read"]
@@ -2254,11 +2249,9 @@ async def board_painted(page, label):
     await page.add_style_tag(content=".tauler, .tickets{visibility:hidden !important}"); await page.wait_for_timeout(300)
     shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
     await page.evaluate("document.head.lastElementChild.remove()")
-    off = painted_edges(shot, s["rect"])
+    off = painted_edges(shot, s["flaps"])
     if any(v is None for v in off.values()): errs.append(f"{label}: the wall does not paint the board under the name (edges found: {off})")
-    # under the board the luggage rack's rail may run (the carriage, 07-11): dark below the box is the rack, not the board;
-    # a board painted lower would move its top too
-    elif any(abs(v) > 3 for k, v in off.items() if k != "bottom") or off["bottom"] > 3: errs.append(f"{label}: the painted board is off its box by {off} px")
+    elif any(abs(v) > 3 for v in off.values()): errs.append(f"{label}: the painted board is off its box by {off} px")
     return errs
 
 async def check_board_painted(browser):
@@ -2616,7 +2609,7 @@ async def check_days(browser):
 TALONS = """(() => { const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
   const n = s => s.replace(/\\s+/g, ' ').trim();
   return {stubs: [...document.querySelectorAll('#talons .talo, #board .talo')].map(a => ({cls: a.classList[1], tag: a.tagName, text: n(a.textContent), href: a.href ?? null, tab: a.target ?? null,
-            label: a.getAttribute('aria-label'), shadow: getComputedStyle(a).filter, wrap: a.querySelector('.in').getBoundingClientRect().height,
+            label: a.getAttribute('aria-label'), hold: parseFloat(getComputedStyle(a).paddingLeft), wrap: a.querySelector('.in').getBoundingClientRect().height,
             lines: (v => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; })(a.querySelector('.vb') ?? a.querySelector('.in > span:last-child')),
             clip: getComputedStyle(a.querySelector('.in')).clipPath, dash: getComputedStyle(a.querySelector('i')).borderRightStyle, holes: getComputedStyle(a.querySelector('i')).backgroundImage, inCap: !!a.closest('#cap'), ...box(a)})),
           sheets: [...document.querySelectorAll('#days .full')].map(box), track: box(document.querySelector('.track')),
@@ -2647,12 +2640,11 @@ async def check_talons(browser):
         c = t["stubs"][0]
         if not phone and ("venta.renfe.com" not in (c["href"] or "") or c["tab"] != "_blank" or "Renfe" not in (c["label"] or "")): errs.append(f"{w}x{h}: «Compra» is not a link to Renfe in a new tab ({c})")
         if phone and (c["tag"] != "BUTTON" or c["href"] or "Obre el tren de les" not in (c["label"] or "")): errs.append(f"{w}x{h}: «Agafa’l» is not a button naming the train ({c})")
-        if "drop-shadow" not in c["shadow"]: errs.append(f"{w}x{h}: «{word}» is not raised ({c['shadow']})")
         # its verb on one line (on a desktop, since 22-11, the printed train stands over it: two lines by design)
         if c["lines"] != 1 or c["wrap"] > (4.2 if not phone else 3.2) * t["rem"] + 2: errs.append(f"{w}x{h}: «{word}» breaks in two lines ({c['lines']} lines, {c['wrap']:.0f} px)")
-        # torn off its ticket along the perforation (Àlex 06-11, option B): a torn left edge, a row of holes for the dashed line
-        if not c["clip"].startswith("polygon") or c["dash"] != "none" or "radial-gradient" not in c["holes"]:
-            errs.append(f"{w}x{h}: «{word}» is not torn along a perforation (clip {c['clip'][:30]}, line {c['dash']}, {c['holes'][:30]})")
+        # a card cut straight in a holder of the wall (Àlex 23-12, option B; how the holder looks, check_holders), with a row of holes for its dashed line
+        if c["hold"] < 3 or c["clip"] != "none" or c["dash"] != "none" or "radial-gradient" not in c["holes"]:
+            errs.append(f"{w}x{h}: «{word}» is not a straight card in its holder (holder {c['hold']} px, clip {c['clip'][:30]}, line {c['dash']}, {c['holes'][:30]})")
         if c["l"] < 0 or c["r"] > t["vw"] or c["b"] > t["vh"]: errs.append(f"{w}x{h}: «{word}» leaves the screen ({c})")
         for name, o in [("the window", t["win"])] + [("a row of the board", y) for y in t["rows"]] + [("the ruler", t["track"]), ("«ara»", t["ara"])]:
             if o and overlap(c, o): errs.append(f"{w}x{h}: «{word}» covers {name}")
@@ -2661,10 +2653,10 @@ async def check_talons(browser):
         if t["onTicket"] or t["fecha"] == "none": errs.append(f"{w}x{h}: the ticket lost its printed date or holds the days")
         if not phone:
             if c["inCap"]: errs.append(f"{w}x{h}: a desktop has «{word}» heading the board")
-            # it comes out of the board's right edge, level with the highlighted time (23-12), and the pad hangs at its left
+            # its holder stands beside the board, level with the highlighted time (23-12), and the pad hangs at its left
             q = t["board"]
-            if abs(c["l"] - q["r"]) > t["rem"] or c["t"] < q["t"] - 2 or c["t"] > d["b"]:
-                errs.append(f"{w}x{h}: «{word}» does not come out of the board beside the time (stub {c['l']:.0f}–{c['r']:.0f} × {c['t']:.0f}–{c['b']:.0f}, board to {q['r']:.0f} from {q['t']:.0f})")
+            if not 0 < c["l"] - q["r"] <= 1.2 * t["rem"] or c["t"] < q["t"] - .5 * t["rem"] or c["t"] > d["b"]:
+                errs.append(f"{w}x{h}: «{word}» does not stand beside the board, by the time (stub {c['l']:.0f}–{c['r']:.0f} × {c['t']:.0f}–{c['b']:.0f}, board to {q['r']:.0f} from {q['t']:.0f})")
             if any(x["r"] > q["l"] + 1 or x["b"] > q["b"] for x in t["sheets"]): errs.append(f"{w}x{h}: the day pad does not hang beside the board, at its left")
             if t["taco"] == "none": errs.append(f"{w}x{h}: a desktop lost its day pad")
         else:
@@ -2717,7 +2709,7 @@ async def check_talons(browser):
                 r = t["stubs"][1]
                 q = await page.evaluate("(a => ({path: new URL(a.href).pathname, download: a.hasAttribute('download')}))(document.querySelector('.talo.recorda'))")
                 if q["path"] != "/api/calendari" or not q["download"]: errs.append(f"{w}x{h}: «Recorda» does not download the train's calendar file ({q})")
-                if "drop-shadow" not in r["shadow"]: errs.append(f"{w}x{h}: «Recorda» is not raised")
+                if abs(r["l"] - t["stubs"][0]["l"]) > 1 or abs(r["r"] - t["stubs"][0]["r"]) > 1: errs.append(f"{w}x{h}: «Recorda» and «Compra» are not as wide as each other")
                 if r["lines"] != 1 or r["wrap"] > 4.2 * t["rem"] + 2: errs.append(f"{w}x{h}: «Recorda» breaks in two lines ({r['lines']} lines, {r['wrap']:.0f} px)")
                 if r["r"] > t["vw"]: errs.append(f"{w}x{h}: «Recorda» leaves the screen")
                 for name, o in [("the window", t["win"])] + [("a row of the board", y) for y in t["rows"]] + [("the ruler", t["track"])]:
@@ -3076,7 +3068,6 @@ async def check_hero_ticket(page):
     errs = []
     t = await page.evaluate(TICKET)
     if t["n"] != 1: return [f"{t['n']} tickets in the hero, expected one"]
-    if not t["text"].startswith("Bitllet"): errs.append(f"the ticket reads «{t['text']}», expected «Bitllet …»")
     if t["route"] != "Sants → Reus": errs.append(f"the ticket's route reads «{t['route']}», expected «Sants → Reus»")
     if t["swap"] != 3: return errs + [f"the ticket's swap (.tk .swap) is not the three arrows of a printed ticket ({t['swap']} drawn)"]
     if t["dia"] != "2026-09-28": errs.append(f"the stub is printed with the day {t['dia']}, expected 2026-09-28 (today)")
