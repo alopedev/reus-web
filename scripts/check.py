@@ -2204,10 +2204,11 @@ async def check_wall_kept(browser):
         # another hour on the ruler: 23:00, another light on the wall
         at_night = "(() => { const t = document.getElementById('t'); t.value = 1380; t.dispatchEvent(new Event('input', {bubbles: true})); })()"
         # each wall is read once it has been painted in that light, not after a fixed time: with no graphics card the
-        # landscape rests between frames (pace.ts), and the night's wall comes with the next one
+        # landscape rests between frames (pace.ts), and the night's wall comes with the next one: 33 s with this
+        # machine loaded six times over, and more than 60 on GitHub's slowest runner (23-12)
         for pg in (page, still):
             n = await pg.evaluate("window.reus.parets()"); await pg.evaluate(at_night)
-            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=CLICK_MS)
+            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=180000)
             except Exception: errs.append(f"{tag}: at another hour the wall is not painted again")
             await pg.wait_for_timeout(1000)
         await same_wall("at another hour")
@@ -3844,9 +3845,13 @@ async def check_sheet_holds_page(browser):
     page = await hero_page(browser)
     b, a = await tries(page, 720, ".tk .town", False)
     if a != b: errs.append(f"desktop: with #selp open the page scrolled from {b} to {a}")
-    await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
-    await page.mouse.wheel(0, 300); await page.wait_for_timeout(600)
-    if await page.evaluate("scrollY") == 0: errs.append("desktop: with the chooser closed the wheel no longer scrolls the page")
+    # the wheel once the sheet has gone, and the page read once it has moved: not after fixed times, which a slow runner
+    # outlasts (23-12)
+    await page.keyboard.press("Escape")
+    try:
+        await page.wait_for_function("!document.querySelector('dialog[open]')", timeout=20000)
+        await page.mouse.wheel(0, 300); await page.wait_for_function("scrollY > 0", timeout=20000)
+    except Exception: errs.append("desktop: with the chooser closed the wheel no longer scrolls the page")
     await page.close()
     return errs
 
@@ -4128,6 +4133,10 @@ async def check_paper_motion(browser):
             await page.wait_for_timeout(500)
             # the arrows cross the two ends over to their new places, one over and one under
             for turn in range(2):
+                # pressed again before the first crossing has moved, the ends rightly start from where they still are:
+                # their new places (a slow runner had not drawn one frame of it in 700 ms, 23-12). Wait for it to end
+                try: await page.wait_for_function("!document.getAnimations().some(a => a.id === 'creua')", timeout=40000)
+                except Exception: errs.append(f"{where}, the arrows: the ends never settle"); break
                 await page.evaluate(REC)
                 await tap_at(page, ".tk .swap")
                 # on a slow runner the swap can hold the page's thread for seconds (in desktop it may move the window,
