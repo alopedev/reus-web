@@ -1202,16 +1202,22 @@ async def check_wall_unchanged(browser):
     that changes nothing keep the light and the window as they were: repainting it there was half of the wait after
     every tap and a stall every minute (rendimiento/animaciones.md, A2 and A6); a board that grows or shrinks moves the
     window, and that is a new wall. Desktop at 10:00 on the frozen
-    timetable, where all of those keep the daylight; a train late in the evening still brings the night in."""
+    timetable, where all of those keep the daylight; a train late in the evening still brings the night in.
+    The landscape too, in a still frame (reduced motion): each of those painted it again as it was, and with no
+    graphics card a page still painting its way in held a click for over a minute (1000 × 1300 on the CI, 23-12)."""
     page = await hero_page(browser)
     walls = "reus.parets()"
     if await page.evaluate(walls) is None: await page.close(); return ["reus.parets() is missing (whole-wall paints)"]
     win = "JSON.stringify(document.getElementById('win').getBoundingClientRect())"
     errs, at, box = [], await page.evaluate(walls), await page.evaluate(win)
+    scapes = "reus.paisatges()"; seen = await page.evaluate(scapes)
+    if seen > at: errs.append(f"the page comes in painting the same still landscape {seen}×, for a wall painted {at}×")
     async def same(what):
         # a choice can grow or shrink the board and move the window (then the wall is painted anew, rightly)
-        nonlocal at, box
-        await page.wait_for_timeout(600); n, b = await page.evaluate(walls), await page.evaluate(win)
+        nonlocal at, box, seen
+        await page.wait_for_timeout(600); n, b, l = await page.evaluate(walls), await page.evaluate(win), await page.evaluate(scapes)
+        if l != seen and b == box: errs.append(f"{what} paints the still landscape again ({l - seen}×) with nothing new in it")
+        seen = l
         if n != at and b == box: errs.append(f"{what} repaints the whole wall ({n - at}×) with the same light and window")
         at, box = n, b
     await page.evaluate("dispatchEvent(new Event('resize'))"); await same("a resize that changes nothing")
@@ -2099,6 +2105,10 @@ async def check_wall_kept(browser):
         await hero_settled(page); await page.wait_for_timeout(2500)
         box = await page.evaluate(WIN_BOX)
         area = (box[2] - box[0]) * (box[3] - box[1]) / (w * h)
+        # the first frame after the painting is in still paints the wall whole, to keep it, and with no graphics card it
+        # can come seconds later (pace.ts): from the next one on, only the window
+        try: await page.wait_for_function("window.reus.pintura() === 1 && window.reus.acuarela() < .99", timeout=30000)
+        except Exception: pass   # said below: each frame still repaints it whole
         shares = []
         for _ in range(4): shares.append(await page.evaluate("window.reus.acuarela()")); await page.wait_for_timeout(400)
         if max(shares) > min(.6, area * 1.3): errs.append(f"{tag}: once painted, each frame repaints {max(shares):.0%} of the screen (the window is {area:.0%})")
@@ -2116,11 +2126,15 @@ async def check_wall_kept(browser):
         # a wash on the way to the table, and back to the hero. While the wall turns away its wash changes every
         # frame, but the wall under it does not: the watercolour still repaints only the window (twice: with and
         # without the wash), and the wash is laid over the wall already painted
-        await page.evaluate("scrollTo({top: innerHeight * .3, behavior: 'instant'})"); await page.wait_for_timeout(2000)
-        turning = []
-        for i in range(4):
-            await page.evaluate(f"scrollTo({{top: innerHeight * {.3 + .02 * (i + 1)}, behavior: 'instant'}})"); await page.wait_for_timeout(400)
-            turning.append(await page.evaluate("window.reus.acuarela()"))
+        # each turn is read once the page has painted it, five animation frames later (the scroll's event, ScrollTrigger's
+        # tick, the wash), not after a fixed time: on a slow CI runner 2 s were not enough for the one whole pass that
+        # paints the washed wall, and the reading that followed was still that one (100% on a phone at 3×, 23-12)
+        async def turn(to): await page.evaluate("(to) => new Promise(done => { scrollTo({top: innerHeight * to, behavior: 'instant'}); let n = 5; const f = () => n-- ? requestAnimationFrame(f) : done(); f(); })", to)
+        await turn(.3); await page.wait_for_timeout(1500)
+        turning, whole = [], await page.evaluate("window.reus.parets()")
+        for i in range(4): await turn(.3 + .02 * (i + 1)); turning.append(await page.evaluate("window.reus.acuarela()"))
+        again = await page.evaluate("window.reus.parets()") - whole
+        if again: errs.append(f"{tag}: while the wall turns away, the whole wall is painted again {again}×")
         if max(turning) > min(.9, area * 2.6): errs.append(f"{tag}: while the wall turns away, each frame repaints {max(turning):.0%} of the screen in watercolour (the window is {area:.0%})")
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(2500)
         await same_wall("after a wash and back")
