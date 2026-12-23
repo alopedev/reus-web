@@ -2,7 +2,7 @@
 // (departures.ts): behind, the next letter's top half and the present one's bottom half; over them the falling flap,
 // first its front, then its back landing under the hinge. The cell behind is a piece of the painted wall (bg) or,
 // without WebGL, the CSS board's colours
-export const TOP = '#2E2924', BOTTOM = '#24201D', HINGE = '#0E0C0B';
+export const TOP = '#46607F', BOTTOM = '#37495F', HINGE = '#0E0C0B';
 
 export interface Cell { x: number; y: number; w: number; h: number; base: number; radius: number; hinge: number; ink: string; dim?: boolean; draw?: (chr: string, x: number, base: number) => void }
 export interface Ground { cv: HTMLCanvasElement; w: number; h: number }   // the wall's piece, and the size it covers

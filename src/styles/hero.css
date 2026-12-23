@@ -2,12 +2,12 @@
 .top{ display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:.6rem 1.25rem; }
 /* the name, on a split-flap board (Àlex, 10-10): eight cells painted here and h1.brand's letters, one per cell,
    stacked in the same grid. flaps.ts lays a canvas over them while the flaps turn, with these same colours */
-.tauler{ position:relative; display:inline-grid; font-size:4.1rem; padding:.065em; border:.065em solid #4A4038;
-  border-radius:.13em; background:#141210; box-shadow:0 .06em .22em rgba(20,14,10,.5); }
+.tauler{ position:relative; display:inline-grid; font-size:4.1rem; padding:.065em; border:.065em solid #F3EAD8;
+  border-radius:.13em; background:#D9CDB4; box-shadow:0 .06em .22em rgba(20,14,10,.5); }
 .tauler > *{ grid-area:1/1; }
 .tauler .celes, .brand{ display:grid; grid-template-columns:repeat(8, .97em); column-gap:.08em; }
 .celes i{ height:1.32em; border-radius:.065em;
-  background:linear-gradient(#2E2924 calc(50% - .01em), #0E0C0B 0 calc(50% + .01em), #24201D 0); }
+  background:linear-gradient(#3F5672 calc(50% - .01em), #0E0C0B 0 calc(50% + .01em), #33465D 0); }
 .brand{ font-family:var(--serif); font-weight:400; margin:0; font-size:1em; line-height:1.32em; text-align:center;
   text-transform:uppercase; color:var(--paper); }
 .brand span{ display:block; position:relative; height:1.32em; line-height:1.41em; }   /* the letter's middle on the hinge */
@@ -76,10 +76,13 @@
    place whatever train stands on them (the wall's paint reads its boxes, world.ts), and #board the trips over it */
 .info{ display:grid; grid-template-columns:minmax(0,1fr); align-items:end; row-gap:.6rem; }
 .label:empty{ display:none; }
-.sortides{ position:relative; display:grid; justify-self:center; margin-top:.4rem; width:min(41rem, 100%); border-radius:.55rem; background:#1A1512;
-  border:.28rem solid #4A4038; box-shadow:0 .25rem .9rem rgba(20,14,10,.5); padding:.8rem .95rem .7rem; }
+.sortides{ position:relative; display:grid; justify-self:center; margin-top:.4rem; width:min(41rem, 100%); border-radius:.55rem; background:#DDD2B9;
+  border:.28rem solid #F3EAD8; box-shadow:0 .25rem .9rem rgba(20,14,10,.5); padding:.8rem .95rem .7rem; }
 .sortides::after{ content:''; position:absolute; inset:0 0 55%; border-radius:.3rem .3rem 0 0; pointer-events:none; background:linear-gradient(rgba(255,255,255,.07), rgba(255,255,255,0)); }
 .board{ display:grid; row-gap:.5rem; color:var(--paper); }
+/* the board is a cream panel of the wall (Àlex 23-12, option B of three): its words in ink, its figures in cream on the blue flaps */
+.board{ --figura:#F1EADC; --paper:#1E150D; --soft:#2A1E14; }
+.board .cells i{ color:var(--figura); }
 /* while the flaps turn, the words of the new train wait for its time: never one train's line beside another's hour */
 #board :is(.pill, .w, .via, .st, .nota, .lloc, .seg){ transition:opacity .22s ease-out; }
 .gira #board :is(.pill, .w, .via, .st, .nota, .lloc, .seg){ opacity:0; transition:none; }
@@ -91,7 +94,6 @@
 .pill{ display:inline-block; font:700 .93rem/1 var(--texto); color:var(--t, #fff); background:var(--c); padding:.28em .45em; border-radius:.3em; letter-spacing:.02em; }
 .plafo .pill{ visibility:hidden; }
 #board .pill{ justify-self:start; }
-#board .pill.av{ background:var(--paper); color:var(--shadow); }   /* its ink pill sank into the dark board */
 /* a time on its flaps: lining figures, each in the middle of its cell, a hinge across it, and the colon printed between */
 .cells{ --alt:1.16em; display:inline-flex; align-items:center; font-family:var(--serif); font-weight:400; font-feature-settings:'lnum'; line-height:var(--alt); }
 .cells i, .cells u{ display:block; font-style:normal; text-decoration:none; text-align:center; height:var(--alt); }
@@ -99,11 +101,11 @@
 .arr.cells i, .trip:not(.big) .cells i{ width:.79em; }
 .cells i:last-child{ margin-right:0; }
 .cells u{ width:.3em; margin-right:.055em; line-height:calc(var(--alt) * .92); }
-.plafo .cells i{ background:linear-gradient(#352E28 calc(50% - .012em), #0E0C0B 0 calc(50% + .012em), #29241F 0); }
+.plafo .cells i{ background:linear-gradient(#46607F calc(50% - .012em), #0E0C0B 0 calc(50% + .012em), #37495F 0); }
 .big .cells{ font-size:4rem; }
 .big .arr.cells{ font-size:2.3rem; }
 .trip:not(.big) .cells{ font-size:1.6rem; }
-.fl{ font-size:1.3rem; color:var(--soft); opacity:.75; width:1.3rem; text-align:center; }
+.fl{ font-size:1.3rem; color:var(--soft); width:1.3rem; text-align:center; }
 .plafo .fl{ visibility:hidden; }
 /* what the time means now: which train it is in small, the countdown in large */
 .trip .w{ font-size:1.15rem; line-height:1.15; color:var(--soft); min-width:0; }
@@ -120,7 +122,7 @@
 #board .via .st{ margin-left:1rem; } #board .via .st.de{ order:0; margin:0 1rem 0 0; }
 /* the small row's pieces each in its column, or the other station's name pushes the arrival to a line of its own */
 .trip:not(.big) > *{ grid-row:1; } .trip:not(.big) .w{ grid-column:3; } .trip:not(.big) .fl{ grid-column:4; } .trip:not(.big) .arr{ grid-column:5; }
-.trip:not(.big) .st{ grid-column:3; justify-self:end; opacity:.85; }
+.trip:not(.big) .st{ grid-column:3; justify-self:end; }
 /* the next train: a door to it, the whole row */
 .tt{ font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; text-align:left; cursor:pointer; }
 .tt:focus-visible{ outline:2px solid var(--paper); outline-offset:3px; border-radius:3px; }
@@ -129,15 +131,15 @@
 #board .big .pill{ font-size:1.6rem; padding:.32em .45em; }
 /* the live delay (option A, Àlex 10-10): the time struck by hand in orange and the new one beside it, like a station
    board corrected; the arrival too. Cancelled: struck. On time: nothing. No live data yet: said, softly */
-.cells.nv{ color:#F0A95E; }
-.big .w s{ text-decoration-color:#E8A35C; text-decoration-thickness:.11em; opacity:.85; }
-#board .off .mes, #board .mes.no{ color:#EE8468; } #board .mes{ color:#F0A95E; font-weight:700; text-shadow:none; }
-.big .gris{ color:var(--soft); opacity:.8; font-size:1.15rem; }
+.board .cells.nv i{ color:#F7B469; }
+.big .w s{ text-decoration-color:#B4530F; text-decoration-thickness:.11em; opacity:.85; }
+#board .off .mes, #board .mes.no{ color:#9C2C16; } #board .mes{ color:#97400A; font-weight:700; text-shadow:none; }
+.big .gris{ color:var(--soft); font-size:1.15rem; }
 .cells.off{ opacity:.45; }
 #board .big:has(.tach) .via{ opacity:.4; }   /* a cancelled train goes nowhere */
 .tt .w b{ font-weight:700; color:var(--paper); }
-.cells.tach{ position:relative; color:rgba(241,234,220,.5); }
-.cells.tach::after{ content:""; position:absolute; left:-2%; right:-2%; top:50%; height:.075em; background:#EE8468; transform:rotate(-6deg);
+.cells.tach{ position:relative; } .board .cells.tach i{ color:rgba(241,234,220,.5); }
+.cells.tach::after{ content:""; position:absolute; left:-2%; right:-2%; top:50%; height:.075em; background:#F08A6C; transform:rotate(-6deg);
   border-radius:.05em; pointer-events:none; -webkit-mask-image:var(--grano-sello); mask-image:var(--grano-sello); -webkit-mask-size:120px; mask-size:120px; }
 .rec{ position:relative; flex:1 1 0; min-width:0; height:1.5px; margin:0 .3rem; }
 .rec.off{ visibility:hidden; }
@@ -150,7 +152,7 @@
 .rec.plegat .tram{ display:block; }
 .rec .pleg{ font-style:italic; letter-spacing:.02em; }
 .rec i, .rec b{ position:absolute; top:50%; width:.42rem; height:.42rem; border-radius:50%; background:var(--paper);
-  box-shadow:1px 1px 0 var(--shadow); transform:translate(-50%,-50%); }
+  transform:translate(-50%,-50%); }
 /* the ends, departure and arrival, are bigger than the stops */
 .rec b{ width:.6rem; height:.6rem; }
 .rec .s, .rec .c{ position:absolute; white-space:nowrap; font-size:.93rem; line-height:1.1; color:var(--soft); }
@@ -164,7 +166,7 @@
    middle where the timetable puts it; a soft shadow like the poster's words, never the hard one of what you can press.
    The name it would cover climbs over it */
 .rec .vago{ position:absolute; bottom:-.05rem; width:3.4rem; transform:translateX(-50%); line-height:0; pointer-events:none; z-index:1; }
-.rec .vago svg{ display:block; width:100%; height:auto; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.rec .vago svg{ display:block; width:100%; height:auto; filter:drop-shadow(0 1px 1px rgba(60,42,26,.35)); }
 .rec .s.up.alt{ bottom:1.55rem; }
 .note{ font-size:.93rem; color:var(--soft); margin:0; text-shadow:0 1px 2px rgba(0,0,0,.35); }
 .note:empty{ display:none; }

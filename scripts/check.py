@@ -2878,6 +2878,45 @@ async def check_board_legible(browser):
     await page.close()
     return errs
 
+# the words printed on the boards and cards, and a patch of the board clear of them all (its foot, left of the pills)
+CREAM = """(() => { const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const seen = e => e.getClientRects().length && e.textContent.trim() && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0;
+  const words = [...document.querySelectorAll('#board .w > *, #board .tt .w, #board .st, #board .nota, #board .lloc, #board .seg, #board .rec .s')].filter(seen);
+  return {board: box(document.querySelector('#sortides')), rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    cells: [...document.querySelectorAll('.plafo .cells i')].filter(e => e.getClientRects().length).map(box), name: [...document.querySelectorAll('.celes i')].map(box),
+    words: words.map(e => ({what: e.textContent.replace(/\\s+/g, ' ').trim().slice(0, 24), color: getComputedStyle(e).color.match(/[\\d.]+/g).slice(0, 3).map(Number), box: box(e)}))}; })()"""
+
+async def check_board_cream(browser):
+    """The departures' board and the name's are part of the wall (Àlex 23-12, option B of three): cream like the window's
+    frame, with blue cells like the seats, never the near-black box. Its words are in ink and read at 4.5:1 on it, the
+    small ones too, by day, at dusk and at night; and at night the cream dims with the carriage, it does not shine."""
+    errs = []
+    for w, h in ((1440, 900), (390, 844)):
+        light = {}
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z"):
+            page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
+            c = await page.evaluate(CREAM)
+            await page.add_style_tag(content="#board, .brand, .talons, .days{visibility:hidden !important}"); await page.wait_for_timeout(300)
+            shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
+            def patch(x0, y0, x1, y1):
+                px = [shot.getpixel((x, y)) for x in range(int(x0), max(int(x0) + 1, int(x1))) for y in range(int(y0), max(int(y0) + 1, int(y1)))]
+                return tuple(sorted(p[i] for p in px)[len(px) // 2] for i in range(3))
+            l, t, r, b = c["board"]; key = f"{w}x{h} at {at[11:16]} UTC"
+            panel = patch(l + .3 * (r - l), b - .62 * c["rem"], l + .7 * (r - l), b - .4 * c["rem"]); light[at] = luminance(panel)
+            if not (panel[0] > panel[2] and light[at] > .17): errs.append(f"{key}: the board's panel is {panel}, expected the wall's cream")
+            for name, cells in (("the board", c["cells"]), ("the name", c["name"])):
+                x0, y0, x1, y1 = cells[0]; k = patch(x0 + .3 * (x1 - x0), y0 + .2 * (y1 - y0), x1 - .3 * (x1 - x0), y0 + .4 * (y1 - y0))
+                if not (k[2] > k[0] + 12 and luminance(k) < .12): errs.append(f"{key}: a cell of {name} is {k}, expected the seats' blue")
+            for word in c["words"]:
+                x0, y0, x1, y1 = word["box"]; behind = sorted(luminance(shot.getpixel((x, y))) for x in range(int(x0), int(x1), 2) for y in range(int(y0), int(y1), 2))
+                a, z = luminance(word["color"]) + .05, behind[int(.1 * len(behind))] + .05
+                ratio = max(a, z) / min(a, z)
+                if ratio < 4.5 or a > z: errs.append(f"{key}: «{word['what']}» reads at {ratio:.1f}:1 {'light' if a > z else 'in ink'} on the board, expected ink at 4.5:1")
+            await page.close()
+        day, _, night = light.values()
+        if night > .62 * day: errs.append(f"{w}x{h}: at night the board's cream is {night / day:.2f} of the day's, expected it to dim with the carriage (≤ .62)")
+    return errs
+
 async def check_ruler_foot(browser):
     """The foot of the hero: the ruler's hours read against the painted wall at its brightest (10:00, AA: 4.5:1, the
     foot of the wall in shadow), and on a phone the hours and «Què és» keep clear of the safe area at the
@@ -4423,6 +4462,7 @@ async def main():
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · regla"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["tauler"]:
             failures += await check_board_legible(browser)
+            failures += await check_board_cream(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · tauler"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["barra"]:
             failures += await check_bar_tint(browser)

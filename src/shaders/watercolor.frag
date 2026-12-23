@@ -153,6 +153,14 @@ float washFront(vec2 uv){
   float washTop = foldY + shade*(1.08 - foldY);
   return uv.y - washTop - (fbm(uv*vec2(9.,6.)*vec2(aspect,1.) + 4.7) - .5)*.11;
 }
+// the boards let into the wall (Àlex 23-12, option B of three): cream like the window's frame, their flaps the seats' blue.
+// enamel(): the light on them, read off that frame as it is painted under the window, clear of the seats: gold by day,
+// rose at dusk. By night it is lifted a little, as if lit, so that their words in ink still read
+const vec3 CREAM = vec3(.85,.776,.64), FLAP = vec3(.275,.376,.498);
+vec3 enamel(){ vec3 w = vec3(0.);
+  for(int i=0;i<6;i++) w += texture2D(tRoomP, vec2(mix(win.x, win.z, .5 + .07*float(i)), win.y - .017)).rgb/6.;
+  float v = max(dot(w, vec3(.3,.55,.15)), .01);
+  return mix(w/CREAM, vec3(v/dot(CREAM, vec3(.3,.55,.15))), .3)*max(1., .67/v); }   // (some of its hue held back: lifted, the dusk's rose came out as salmon)
 #ifdef WASH_PASS
 // While the wall turns away only its wash changes. Rather than painting the whole wall again every frame, the wall is
 // kept painted twice, dry and fully washed (washAll), and this pass lays the wash between them: in the pigment model
@@ -266,7 +274,7 @@ void main(){
     float most = mix(.17, .4, smoothstep(.3, .6, dot(skyHor, vec3(.3,.55,.15))));   // at night the strip light would run through the subtitle
     float knee = most*.84, held = lum < knee ? lum : knee + (lum - knee)*.17;   // held down, but its lights and shades still told apart
     col = mix(col, col*held/max(lum, .01), behind);
-    // the name's split-flap board (.tauler), painted on the wall like the window and the seats (Àlex, 10-10): a dark
+    // the name's split-flap board (.tauler), painted on the wall like the window and the seats (Àlex, 10-10): a cream
     // panel with a soft shadow, and eight cells with their hinge. Its geometry in em, as hero.css lays it out:
     // 8.58 × 1.58 em overall, the cells 0.97 × 1.32 em every 1.05 em, starting 0.13 em in (padding + border)
     if(brd.z > brd.x){
@@ -281,22 +289,23 @@ void main(){
       float k = clamp(floor((xe+.04)/1.05), 0., 7.);
       float sdc = sdRR(vec2(xe - k*1.05 - .485, ye - .66), vec2(.485,.66), .07) + (fbm(uv*60.+k)-.5)*.03;
       float inC = (1.-smoothstep(0., .02, sdc))*inB;
-      vec3 lit = max(wood, vec3(.33,.275,.235));
-      col = mix(col, lit*.32, inB); edge *= 1. - inB; pen *= 1. - inB;   // nothing of the wall behind shows through it
-      col = mix(col, lit*(ye < .66 ? .62 : .5), inC);
+      vec3 lit = enamel(), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      col = mix(col, CREAM*lit, inB); edge *= 1. - inB; pen *= 1. - inB;   // nothing of the wall behind shows through it
+      col = mix(col, CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.5, .5, -q.y/bhA.y)), (1.-smoothstep(0., .0016, abs(sdB+.0026)-.0026)));
+      col = mix(col, FLAP*blau*(ye < .66 ? .9 : .73), inC);
       col += vec3(.1,.08,.055)*(1.-smoothstep(.02, .09, ye))*inC;                    // the top flap lighter than the bottom one
       col = mix(col, vec3(.08,.065,.055), ring(ye-.66, .025)*inC);        // the hinge
       edge += ring(sdB, .003)*.5 + ring(sdc, .03)*.35*inB;
     }
-    // the departures' board (#sortides, 23-12), painted the same way: its panel in a lighter frame, its soft shadow on the
+    // the departures' board (#sortides, 23-12), painted the same way: its panel sunk in a lighter rim, its soft shadow on the
     // wall and the seats, and each time's cells where the page lays them (cel)
     if(dep.z > dep.x && uv.x > dep.x - .04 && uv.x < dep.z + .04 && uv.y > dep.y - .06 && uv.y < dep.w + .04){
       vec2 bc = (dep.xy+dep.zw)*.5, bhA = (dep.zw-dep.xy)*.5*vec2(aspect,1.), q = (uv+wobble*.5-bc)*vec2(aspect,1.);
       float sdB = sdRR(q, bhA, .0095), sdSh = sdRR(q-vec2(.003,-.012), bhA, .0095);
       col *= 1. - .5*(1.-smoothstep(-.006, .026, sdSh))*step(0., sdB);
       float inB = 1.-smoothstep(0., .0022, sdB), px = 1.5/sres.y;
-      vec3 lit = max(wood, vec3(.33,.275,.235));   // the board keeps its own light by night: panel, frame and flaps apart
-      vec3 panel = lit*(.33 + .06*fbm(uv*vec2(9.*aspect, 9.)+4.)), frame = lit*mix(.62, .4, smoothstep(-.6, .6, -q.y/bhA.y));
+      vec3 lit = enamel(), panel = CREAM*lit*(.94 + .12*fbm(uv*vec2(9.*aspect, 9.)+4.)), frame = CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.6, .6, -q.y/bhA.y)), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      panel *= 1. - .34*(1.-smoothstep(0., .03, bhA.y - q.y - .008));   // let into the wall: the rim's shade falls in it
       col = mix(col, mix(panel, frame, smoothstep(-.0062, -.0044, sdB)), inB); edge *= 1. - inB; pen *= 1. - inB;
       edge += ring(sdB, .0025)*.6 + ring(sdB + .0053, .0016)*.7*inB;
       for(int i = 0; i < 16; i++){
@@ -306,7 +315,7 @@ void main(){
         float sdc = sdRR(p, h, h.x*.16) + (fbm(uv*70.+float(i)*3.)-.5)*h.x*.05;
         float inC = 1.-smoothstep(-px, px, sdc), up = step(0., p.y);
         col = mix(col, vec3(.05,.04,.035), ring(sdc - h.x*.06, h.x*.09)*.8);                       // the slot the flaps turn in
-        col = mix(col, lit*(up > .5 ? mix(.78, .95, smoothstep(0., h.y, p.y)) : mix(.72, .6, smoothstep(0., h.y, -p.y)))*(.94+.12*hash(vec2(float(i), 3.))), inC);
+        col = mix(col, FLAP*blau*1.12*(up > .5 ? mix(.78, .95, smoothstep(0., h.y, p.y)) : mix(.72, .6, smoothstep(0., h.y, -p.y)))*(.94+.12*hash(vec2(float(i), 3.))), inC);
         col += vec3(.13,.1,.07)*smoothstep(h.y*.88, h.y*.97, p.y)*inC;                              // the light on the flap's top edge
         col = mix(col, vec3(.06,.05,.042), ring(p.y, max(h.y*.028, px))*inC);                       // the hinge
         edge += ring(sdc, h.x*.07)*.3;
