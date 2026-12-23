@@ -2,7 +2,7 @@ precision highp float;
 uniform sampler2D tScene; uniform vec2 res, sres; uniform float tq, reveal, aspect, waspect, hor, wrad, foldY, shade;
 uniform vec3 skyTop, skyHor, sunCol, wood; uniform vec2 sunPos; uniform float sunA; uniform vec4 win; uniform float wx; uniform vec4 brd; uniform vec4 txt[5]; uniform float washAll;
 // the carriage (room.ts): as rendered (its alpha), painted (room.frag), and the paper's factor; overWin: a seat over the window
-uniform sampler2D tRoom, tRoomP, tPaper; uniform float overWin;
+uniform sampler2D tRoom, tRoomP, tPaper; uniform float overWin; uniform float still;
 // the brush's direction rendered from the landscape (tDir, world.ts), how far the land has moved (flowOff, over a
 // period flowP) and the camera's focal length in the target's pixels (fpx)
 uniform sampler2D tDir; uniform float flowOff, flowP, fpx;
@@ -15,24 +15,6 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x), mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x), f.y); }
 float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }
 float sdRR(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
-vec3 sky(vec2 w, float t){
-  float hy = clamp((w.y-hor)/(1.-hor),0.,1.);
-  vec3 s = mix(skyHor, skyTop, pow(hy,.75));
-  s = mix(s, s*.88, fbm(w*vec2(2.2,1.6)+vec2(t*.02,0.))*.75);
-  vec2 d = (w - sunPos)*vec2(waspect,1.);
-  float rr = length(d) + (fbm(d*10.+t)-.5)*.02;
-  // the weather at home (wx: 0 fair, 1 overcast, 2 rain, 3 fog): anything but fair greys the sky into bands of
-  // cloud, in the light of the hour, and hides the sun
-  float ov = step(.5, wx);
-  vec3 grey = vec3(dot(s, vec3(.3,.5,.2)))*vec3(.92,.94,1.)*.92;
-  vec3 cl = mix(grey, grey*.78, smoothstep(.45,.75,fbm(w*vec2(1.6,4.)+vec2(t*.01,0.)))*.6);
-  s = mix(s, cl, ov*.85);
-  // the disc: a falling edge, written 1 - smoothstep (smoothstep(.09,.08,…) is undefined in GLSL). An overcast sky
-  // (wx 1) veils it, paler and softer behind the clouds (25-11, A of three: Reus overcast hid the sun on Àlex's iPhone);
-  // rain and fog still hide it
-  float veil = ov*(1. - step(1.5, wx));
-  return mix(s, mix(sunCol, cl*1.15 + .08, veil*.25), (1. - smoothstep(.08 - veil*.01, .09 + veil*.025, rr))*sunA*(1. - ov + veil*.75));
-}
 // what the window shows, before it becomes paint
 float ring(float sd, float w){ return 1. - smoothstep(0., w, abs(sd)); }
 // the landscape painted along the brush (Àlex 08-11, idea 1 C: marked strokes) --------------------------------------
@@ -42,7 +24,6 @@ vec2 brushDir(vec2 s, vec2 w, out vec4 dd){
   dd = texture2D(tDir, s);
   if(dd.a < .5){
     vec2 F = normalize(vec2(1., (fbm(w*vec2(1.5,2.5)+5.)-.5)*.6));
-    vec2 d = (w - sunPos)*vec2(waspect,1.); vec2 round = normalize(vec2(-d.y, d.x)); F = normalize(mix(F, round*sign(dot(round,F)+1e-4), (1. - smoothstep(.12,.45,length(d)))));
     return F;
   }
   float a = atan(dd.g*2.-1., dd.r*2.-1.)*.5;
@@ -88,7 +69,7 @@ void strokesA(vec2 q, vec2 F, vec2 G, float cs, float off, float shift, vec3 her
     // each stroke a little lighter or darker than the colour it carries; less so in pale, greyish colours (the sand, the
     // haze), where the same spread reads as grit (Àlex 08-11: the sand, softer)
     float sat = max(sc.r, max(sc.g, sc.b)) - min(sc.r, min(sc.g, sc.b)), lum = dot(sc, vec3(.299,.587,.114));
-    float spread = mix(.24, .1, smoothstep(.55, .78, lum)*(1. - smoothstep(.12, .3, sat)));
+    float spread = mix(.13, .06, smoothstep(.55, .78, lum)*(1. - smoothstep(.12, .3, sat)));
     if(k > cover){ col = sc*(.98 + spread*(r2 - .5)); cover = k; rim = ring(rr - .85, .2); }
   }
 }
@@ -119,7 +100,7 @@ vec4 brushed(vec2 s, vec2 w, out vec3 strokeCol, out float strokeK, out float st
     // the land moves past at a speed set by its depth (dd.b = sqrt(3/z)); two grids that take turns, each fading
     // out before it jumps back, so the strokes travel with the land and never pop
     float ppu = dd.a > .5 ? dd.b*dd.b/3.*fpx : 0.;
-    float cs = 22.*res.y/400.*(.5 + (dd.a > .5 ? dd.b : .5));
+    float cs = 30.*res.y/400.*(.5 + (dd.a > .5 ? dd.b : .5));
     float ph0 = fract(flowOff/flowP), ph1 = fract(flowOff/flowP + .5);
     float w0 = 1. - abs(2.*ph0 - 1.), w1 = 1. - w0;
     vec2 q = s*res;
@@ -134,39 +115,35 @@ vec4 brushed(vec2 s, vec2 w, out vec3 strokeCol, out float strokeK, out float st
     strokeK = ka*w0 + kb*w1;
     strokeCol = (ca*ka*w0 + cb*kb*w1)/max(strokeK, 1e-4);
     strokeRim = max(r0*k0, r1*k1)*w0 + max(r2*k2, r3*k3)*w1;
-    if(dd.a < .5) strokeK = 0.;   // the sky has its own (skyStrokes)
+    if(dd.a < .9) strokeK = 0.;   // the sky has its own (skyStrokes); none on the fields (landscape.frag, STROKES)
+    // only on what is far enough to pass slowly (the far rows, the headlands, the sea): up close a tree is painted in its
+    // own dabs (landscape.frag), and the strokes, travelling fast, broke into grit over it (22-12)
+    strokeK *= 1. - smoothstep(.22, .32, dd.b);
   }
   return k;
 }
 // --------------------------------------------------------------------------------------------------------------
 vec3 outside(vec2 w, float t, out float e, out float pen){
   vec2 wo = vec2(fbm(w*vec2(7.,5.)+t*1.7), fbm(w*vec2(6.,8.)-t*1.3)) - .5;
-  vec2 s = w + wo*.006;
+  vec2 s = w + wo*.004;
   vec3 sCol; float sK = 0., sRim = 0.;
   vec4 k = brushed(s, w, sCol, sK, sRim);
-  float a = smoothstep(.3,.7,k.a);
+  float land = step(.5, texture2D(tDir, s).a);
   vec3 obj = k.rgb/max(k.a,.001);
-  obj = mix(obj, mix(obj, sCol, .85), sK);
-  obj *= 1. - .2*sRim;
-  float lum = dot(obj, vec3(.299,.587,.114));
-  obj = mix(vec3(lum), obj, .8); obj = mix(obj, vec3(1.), .1);
+  // the loose strokes over the land carry their own colour, a little lighter or darker, with a rim where they dried
+  obj = mix(obj, mix(obj, sCol, .55), sK);
+  obj *= 1. - .07*sRim*(1. - smoothstep(.4, .9, texture2D(tDir, s).b));   // the dried rims, lost on the blurred verge
   vec2 px = 1./res;
   vec4 bl = (texture2D(tScene,s+vec2(4.,1.)*px)+texture2D(tScene,s-vec2(4.,1.)*px)+texture2D(tScene,s+vec2(-1.,4.)*px)+texture2D(tScene,s-vec2(-1.,4.)*px))*.25;
-  e = smoothstep(.06,.35,length(k-bl)); pen = smoothstep(.55,1.,e)*.2;
-  // under a grey sky the land loses colour too; fog is a haze that thickens towards the horizon and softens the
-  // pen lines, which would otherwise show through it; its colour is the horizon's at that hour (grey by day, dark
-  // blue at night)
-  float ov = step(.5, wx);
-  obj = mix(obj, mix(vec3(dot(obj, vec3(.299,.587,.114))), obj, .65)*.9, ov);
-  vec3 c = mix(sky(w,t), obj, a);
+  e = smoothstep(.06,.35,length(k-bl))*land; pen = smoothstep(.55,1.,e)*.15;
+  vec3 c = obj;
   {
     vec4 dd; vec2 F = brushDir(s, w, dd);
     vec3 st = skyStrokes(s*res, F, 30.*res.y/400.);
-    float amp = .8*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
-    c *= mix(1., mix(1., .93 + .12*st.y, amp), st.x*(1. - a));
-    c *= 1. - .08*amp*st.z*st.x*(1. - a);
+    float amp = .4*max(step(.5, wx), smoothstep(.1, .16, length((w - sunPos)*vec2(waspect,1.))));   // not on the sun's (or the moon's) disc
+    c *= mix(1., mix(1., .95 + .09*st.y, amp), st.x*(1. - land));
+    c *= 1. - .06*amp*st.z*st.x*(1. - land);
   }
-  if(wx > 2.5){ vec3 haze = mix(vec3(dot(skyHor, vec3(.3,.5,.2))), skyHor, .35); c = mix(c, haze, clamp(exp(-abs(w.y-hor)*3.2)*.85 + .25, 0., .92)); e *= .35; pen *= .35; }
   return c;
 }
 
@@ -180,12 +157,13 @@ float washFront(vec2 uv){
 // kept painted twice, dry and fully washed (washAll), and this pass lays the wash between them: in the pigment model
 // below the paint is linear in how much the wash darkens the colour, so a part-wash is the mix of the two. Its rim
 // darkens the paint the way the full pass's edge term does
-uniform sampler2D tDry, tWet;
+uniform sampler2D tDry, tWet, tFine, tFineWet;   // Fine: the wall alone, at the screen's own fineness (world.ts)
+vec3 laid(sampler2D live, sampler2D wall, vec2 uv){ vec4 f = texture2D(wall, uv); return mix(texture2D(live, uv).rgb, f.rgb, f.a); }
 void main(){
   vec2 uv = vUv;
   float washD = washFront(uv);
   float wash = (1. - smoothstep(-.04, .04, washD)) * step(.001, shade);
-  vec3 c = mix(texture2D(tDry, uv).rgb, texture2D(tWet, uv).rgb, wash*(.35 + .65*shade));
+  vec3 c = mix(laid(tDry, tFine, uv), laid(tWet, tFineWet, uv), wash*(.35 + .65*shade));
   vec3 paper = vec3(.94,.93,.90) * (.965 + .06*fbm(uv*sres*.09));
   c = paper - (paper - c)*(1. + ring(washD, .03)*wash*.32);
   gl_FragColor = vec4(max(c, 0.), 1.);
@@ -196,12 +174,16 @@ void main(){
   float t = tq;
   vec2 wc = (win.xy+win.zw)*.5, wh = (win.zw-win.xy)*.5;
   vec2 wobble = (vec2(fbm(uv*vec2(16.,11.)+3.), fbm(uv*vec2(12.,17.)-5.))-.5)*.006;   // hand-painted edges
-  float sdW = sdRR((uv+wobble-wc)*vec2(aspect,1.), wh*vec2(aspect,1.), wrad);
+  // the glass's own edge barely wobbles: it has to stay inside the black rubber, or the rubber shows in dashes (22-12)
+  float sdW = sdRR((uv+wobble*.25-wc)*vec2(aspect,1.), wh*vec2(aspect,1.), wrad);
   vec3 col; float edge = 0., pen = 0., order, behind = 0.;
 
   // on a phone our seat stands in front of the window's lower-left corner (overWin): there the carriage is painted
   bool ahead = overWin > .5 && texture2D(tRoom, uv).a > .95;
-  if(sdW < 0. && !ahead){
+  // the wall alone (still), for the copy laid over the live painting: nothing in the window but its very edge
+  float hair = fwidth(uv.y), seat = overWin*smoothstep(.5, 1., texture2D(tRoom, uv).a);
+  if(still > .5 && sdW < -hair && seat <= 0.){ gl_FragColor = vec4(0.); return; }
+  if(sdW < 0. && !ahead && still < .5){
     vec2 w = (uv - win.xy)/(win.zw - win.xy);
     float e;
     col = outside(w, t, e, pen);
@@ -210,6 +192,8 @@ void main(){
     float bar = ring(w.y-.64, .012*(1.+.3*noise(uv*80.)));
     col = mix(col, wood*.9, bar*.9);
     col = mix(col, vec3(1.), .06*smoothstep(.2,.9,w.x-w.y+.5)*(1.-smoothstep(.0,.3,abs(w.x-w.y-.1))));
+    // the rubber's shadow on the glass all round, one soft continuous line
+    col *= 1. - .35*(1. - smoothstep(0., 2.5/res.y, -sdW));
     // rain: drops on the glass, still (they sit on the window, not on the landscape going by), a darker rim each
     // and a trail under the bigger ones
     if(wx > 1.5 && wx < 2.5){
@@ -230,21 +214,36 @@ void main(){
     if(vaho > .5){
       float wp = texture2D(tWipe, w).r;
       vec2 m = vec2(w.x*waspect, w.y);
-      float d = mix(wx > 1.5 ? .78 : .64, .92, aliento)*(.82 + .36*fbm(m*7. + 2.));
-      float speck = step(.8, noise(m*260.))*.25;                    // the beads of the mist
-      vec3 mist = mix(vec3(dot(skyHor, vec3(.3,.5,.2))), skyHor, .4)*.92 + .1;
+      // thickest low down and in the corners, where the warm air of the carriage doesn't reach, thin across the middle
+      // of the pane; a breath covers it all
+      float rimD = min(min(w.x, 1. - w.x)*waspect, min(w.y*1.6, 1. - w.y));
+      float lowM = max(1. - smoothstep(0., .22, rimD), 1. - smoothstep(0., .3, w.y));
+      float prof = mix(mix(.3, .9, lowM), 1., max(aliento, wx > 1.5 ? .7 : 0.));   // with rain or fog, the whole pane
+      float d = mix(wx > 1.5 ? .8 : .66, .92, aliento)*prof*(.8 + .4*fbm(m*5. + 2.));
+      float speck = step(.86, noise(m*420.))*.1*lowM;               // the beads of the mist, where it is thick
+      float skyL = dot(skyHor, vec3(.3,.5,.2));
+      vec3 mist = mix(vec3(skyL), skyHor, .4)*.92 + .1*smoothstep(.2, .6, skyL);   // at night it only dulls the dark
       float k = d*(1. - wp);
       col = mix(col, mist, k*(.88 + speck));
       float rim = ring(wp - .45, .18)*d;                            // the water the finger pushed to the wipe's edge
       col = mix(col, col*.8, rim*.35); edge = mix(edge, edge*.3, k); pen *= 1. - k;
     }
+    // at night the glass is a dark mirror: the strip of light under the shelf a thin warm line along its top in its glow, and the
+    // carriage's own light a faint warm wash low down (22-12)
+    float nk = 1. - smoothstep(.55, .75, dot(skyHor, vec3(.3,.5,.2)));
+    if(nk > 0.){
+      float ends = smoothstep(.02, .30, w.x)*(1. - smoothstep(.66, .97, w.x))*(.9 + .2*noise(uv*vec2(5., 3.)));
+      float up = w.y - .885 + (noise(vec2(uv.x*9., 2.)) - .5)*.006;
+      col += vec3(1., .86, .62)*(.30*exp(-pow(up/.009, 2.)) + .15*exp(-pow(up/.05, 2.)))*ends*nk;
+      col = mix(col, col + vec3(.09, .07, .045), nk*(1. - smoothstep(.0, .45, w.y))*.6);
+    }
     order = .45 + (w.y > hor ? (1.-w.y)/(1.-hor)*.24 : .24 + (hor-w.y)/hor*.3) + (fbm(w*vec2(3.,4.)+3.1)-.5)*.25;
   } else {
     // the carriage wall: the carriage built in 3D (room.ts), painted with brush strokes (room.frag), the brush
     // wandering a little; only its own edges, so nothing under a seat shows through
-    vec2 wob = (vec2(fbm(uv*vec2(14.,10.)+1.), fbm(uv*vec2(10.,15.)-2.))-.5)*.004;
+    vec2 wob = (vec2(fbm(uv*vec2(14.,10.)+1.), fbm(uv*vec2(10.,15.)-2.))-.5)*.0028*smoothstep(.006, .03, sdW);   // still at the window's lining: its thin rubber broke into dashes
     vec4 rp = texture2D(tRoomP, uv + wob);
-    col = mix(vec3(dot(rp.rgb, vec3(.3,.55,.15))), rp.rgb, .9);
+    col = rp.rgb;
     col *= mix(.7, 1., smoothstep(0., .24, uv.y));                    // the foot of the wall in shadow: the ruler reads over it
     edge = rp.a*.7;
     pen = smoothstep(.5, 1., rp.a)*.3;
@@ -252,17 +251,20 @@ void main(){
     // strongest light left as paper, the way a watercolourist leaves the white of the sheet (Àlex 08-11, idea 3 B)
     edge *= .35; pen *= .25;
     float lum = dot(col, vec3(.3,.55,.15));
-    col = mix(col, vec3(.98,.95,.88), smoothstep(.62, .9, lum)*.7);
+    vec3 hue = col/max(max(col.r, col.g), max(col.b, .01));             // white in a noon sun, gold in a low one
+    col = mix(col, vec3(.98,.95,.88)*mix(vec3(1.), hue, .7), smoothstep(.62, .9, lum)*.7);
     // behind small text (txt, world.ts) the sunlit paint keeps a shade, so the cream letters read: a soft glaze over
     // what is pale only, nothing over what is already dark enough
     for(int i = 0; i < 5; i++){
       vec4 t = txt[i];
       if(t.z <= t.x) continue;
       vec2 c = (t.xy + t.zw)*.5, h = (t.zw - t.xy)*.5 + vec2(.012/aspect, .012);
-      behind = max(behind, 1. - smoothstep(0., .025, sdRR((uv - c)*vec2(aspect, 1.), h*vec2(aspect, 1.), .01)));
+      behind = max(behind, 1. - smoothstep(-.012, .115, (fbm(uv*vec2(9., 7.) + 1.) - .5)*.05 + sdRR((uv - c)*vec2(aspect, 1.), h*vec2(aspect, 1.), .01)));
     }
     lum = dot(col, vec3(.3,.55,.15));
-    col = mix(col, col*min(1., .4/max(lum, .01)), behind);
+    float most = mix(.17, .4, smoothstep(.3, .6, dot(skyHor, vec3(.3,.55,.15))));   // at night the strip light would run through the subtitle
+    float knee = most*.84, held = lum < knee ? lum : knee + (lum - knee)*.17;   // held down, but its lights and shades still told apart
+    col = mix(col, col*held/max(lum, .01), behind);
     // the name's split-flap board (.tauler), painted on the wall like the window and the seats (Àlex, 10-10): a dark
     // panel with a soft shadow, and eight cells with their hinge. Its geometry in em, as hero.css lays it out:
     // 8.58 × 1.58 em overall, the cells 0.97 × 1.32 em every 1.05 em, starting 0.13 em in (padding + border)
@@ -304,16 +306,17 @@ void main(){
   float front = wet*(1.-wet)*4.;
   vec3 A = 1. - col;
   A *= .86 + .3*fbm(uv*vec2(3.5,2.5)*vec2(aspect,1.)+11.);
-  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead?.35:.18)*smoothstep(.1,.6,dot(A,vec3(.333)));
+  A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead&&still<.5?.0:.02)*smoothstep(.1,.6,dot(A,vec3(.333)));
   A *= 1. + edge*.4;
   A *= mix(.25, 1., wet) * (1. + front*.9) * step(.001, wet+front);
   vec3 paper = vec3(.94,.93,.90) * (.965 + .06*fbm(uv*sres*.09));
   vec3 c = paper * (1. - clamp(A,0.,1.));
   // the paper's tooth and the wall's broad washes, and the light its relief catches from the sun (room.frag)
   // (behind small text the relief is kept low: its sunny bumps would sparkle round the letters)
-  if(sdW >= 0. || ahead){ vec4 pp = texture2D(tPaper, uv); c = c*(1. + (pp.r - .5)*(1. - .7*behind)) + (pp.g - .5)*(1. - behind)*vec3(1., .97, .9); }
+  if(sdW >= 0. || ahead || still > .5){ vec4 pp = texture2D(tPaper, uv); float dk = smoothstep(.05, .45, dot(c, vec3(.3,.55,.15)));   // the paper shows through pale paint, not through dark
+    c = c*(1. + (pp.r - .5)*(1. - .7*behind)*mix(.35, 1., dk)) + (pp.g - .5)*(1. - behind)*vec3(1., .97, .9); }
   c *= 1. - pen*wet*vec3(.62,.6,.55);
   if(posterOn > .5) c = mix(texture2D(tPoster, vUv).rgb, c, clamp((wet + front)*1.4, 0., 1.));   // the sketch, until the paint reaches it
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(c, still > .5 ? max(smoothstep(-hair, hair, sdW), seat) : 1.);
 }
 #endif

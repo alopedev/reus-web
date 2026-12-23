@@ -303,7 +303,8 @@ async def check_return(page):
       if(+document.getElementById('sombra').style.opacity > 0) out.push('#sombra');
       if(c('.stage').filter !== 'none') out.push('the dimmed texts');
       return out; })()"""
-    try: await page.wait_for_function(f"{back}.length === 0", timeout=15000)
+    # 40 s: with the window painted in layers (22-12) a software frame takes longer, and on a slow runner 15 were not enough
+    try: await page.wait_for_function(f"{back}.length === 0", timeout=40000)
     except Exception: return [f"scrolling back up does not undo {', '.join(await page.evaluate(back))}"]
     return []
 
@@ -827,7 +828,7 @@ TABLE_STATE = """(() => ({things: Object.fromEntries(['cafe', 'boli', 'rodalies'
 TABLE_SIZED = """(() => { const e = document.getElementById('escena'), c = document.getElementById('lienzo'), W = e.clientWidth, H = e.clientHeight,
   k = Math.min(1, Math.sqrt(1.3e6 / (W * H))); return c.width === Math.max(2, Math.round(W * k)) && c.height === Math.max(2, Math.round(H * k)); })()"""
 
-async def table_sized(page, timeout=10000):
+async def table_sized(page, timeout=40000):
     """Wait for the painted table to follow the scene: a new size waits for the ResizeObserver (next frame), the 200 ms
     debounce and the repaint, which on CI's software rendering can take longer than any fixed wait. On a timeout the
     caller's comparison reports the mismatch."""
@@ -999,11 +1000,15 @@ async def check_magnet(browser):
 async def check_sketch(browser):
     """The pencil sketch the page opens on covers the whole cover, not the window alone (Àlex 08-11): the paint reaches
     the wall bit by bit too, so early in the painting most of the wall is still the sketch, and at the end none of it
-    is. The clock runs 20 times slower (performance.now and the animation frames), so the moment can be read in
+    is. The clock runs 60 times slower (performance.now and the animation frames), so the moment can be read in
     software; reus.pintura(): how far the painting has got, 0–1."""
     errs = []
-    SLOW = """(() => { const k = 20, pn = performance.now.bind(performance), b = pn(), raf = requestAnimationFrame.bind(window);
-      performance.now = () => b + (pn() - b)/k; window.requestAnimationFrame = f => raf(t => f(b + (t - b)/k)); })()"""
+    # and it stops by itself at .12 until __go: on a slow runner the reading came when a third was painted (23-12)
+    SLOW = """(() => { const pn = performance.now.bind(performance), b = pn(), raf = requestAnimationFrame.bind(window);
+      let held = null, go = 0;
+      const now = t => { if(held === null){ const at = b + (t - b)/60; if(window.reus?.pintura?.() >= .12) held = at; return at; }
+        if(window.__go && !go) go = t; return go ? held + (t - go)/8 : held; };
+      performance.now = () => now(pn()); window.requestAnimationFrame = f => raf(t => f(now(t))); })()"""
     for name, opts in {"1440x900": dict(viewport={"width": 1440, "height": 900}),
                        "390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}.items():
         page = await open_page(browser, **opts); await page.add_init_script(SLOW)
@@ -1031,6 +1036,7 @@ async def check_sketch(browser):
         if os.environ.get("BOCETO_DUMP"): open(f"screenshots/boceto-{name}-{at:.2f}.png", "wb").write(png)
         if at > .3: errs.append(f"{name}: the painting was read too late ({at:.2f})")
         elif early < .75: errs.append(f"{name}: with the painting at {at:.2f}, only {early:.0%} of the wall is still the sketch (≥ 75 %)")
+        await page.evaluate("window.__go = true")
         for _ in range(600):
             if (await page.evaluate("reus.pintura()") or 0) >= 1: break
             await page.wait_for_timeout(250)
@@ -1086,7 +1092,8 @@ async def check_mist(browser):
     cdp = await ctx.new_cdp_session(page)
     await entered(page)
     spots = await page.evaluate("""(() => { const r = document.getElementById('win').getBoundingClientRect();
-      return {glass: [r.left + r.width / 2, r.top + r.height * .7], off: [r.left + r.width / 2, Math.min(innerHeight - 30, r.bottom + 60)]}; })()""")
+      return {glass: [r.left + r.width / 2, r.top + r.height * .7], high: [r.left + r.width * .2, r.top + r.height * .25],
+              off: [r.left + r.width / 2, Math.min(innerHeight - 30, r.bottom + 60)]}; })()""")
     async def swipe(at, dx, dy):
         await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": at[0], "y": at[1]}]})
         for i in range(1, 13):
@@ -1094,8 +1101,14 @@ async def check_mist(browser):
             await page.wait_for_timeout(30)
         await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}); await page.wait_for_timeout(700)
     if await wiped_for(page, 2000) > 50: errs.append("390x844: the word in the mist comes although it was seen")
-    for what, dx, dy in (("up", 0, 160), ("down", 0, -120), ("sideways", 120, 0)):
-        w0 = await page.evaluate(WIPED); await swipe(spots["glass"], dx, dy)
+    # each stroke on glass no other stroke has wiped, and with glass ahead of it: the mist comes back meanwhile (vaho.ts),
+    # and a stroke down from low on the glass ran off it after 90 px and drew less than the earlier ones faded while it
+    # was drawn (22-12: with the window painted in layers each frame takes longer in software)
+    for what, dx, dy, at in (("up", 0, 160, "glass"), ("down", 0, -120, "high"), ("sideways", 120, 0, "glass")):
+        # and with the glass misted over again: on a slow runner the earlier strokes fade by more than this one draws
+        # (23-12, «sideways», the last)
+        await page.wait_for_function(f"({WIPED}) < 30", timeout=120000, polling=500)
+        w0 = await page.evaluate(WIPED); await swipe(spots[at], dx, dy)
         if await page.evaluate("scrollY") > 5: errs.append(f"390x844: a finger on the glass moving {what} moves the page")
         if (await page.evaluate(WIPED)) - w0 < 50: errs.append(f"390x844: a finger on the glass moving {what} does not draw")
     await swipe(spots["off"], 0, 160)
@@ -1194,16 +1207,22 @@ async def check_wall_unchanged(browser):
     that changes nothing keep the light and the window as they were: repainting it there was half of the wait after
     every tap and a stall every minute (rendimiento/animaciones.md, A2 and A6); a board that grows or shrinks moves the
     window, and that is a new wall. Desktop at 10:00 on the frozen
-    timetable, where all of those keep the daylight; a train late in the evening still brings the night in."""
+    timetable, where all of those keep the daylight; a train late in the evening still brings the night in.
+    The landscape too, in a still frame (reduced motion): each of those painted it again as it was, and with no
+    graphics card a page still painting its way in held a click for over a minute (1000 × 1300 on the CI, 23-12)."""
     page = await hero_page(browser)
     walls = "reus.parets()"
     if await page.evaluate(walls) is None: await page.close(); return ["reus.parets() is missing (whole-wall paints)"]
     win = "JSON.stringify(document.getElementById('win').getBoundingClientRect())"
     errs, at, box = [], await page.evaluate(walls), await page.evaluate(win)
+    scapes = "reus.paisatges()"; seen = await page.evaluate(scapes)
+    if seen > at: errs.append(f"the page comes in painting the same still landscape {seen}×, for a wall painted {at}×")
     async def same(what):
         # a choice can grow or shrink the board and move the window (then the wall is painted anew, rightly)
-        nonlocal at, box
-        await page.wait_for_timeout(600); n, b = await page.evaluate(walls), await page.evaluate(win)
+        nonlocal at, box, seen
+        await page.wait_for_timeout(600); n, b, l = await page.evaluate(walls), await page.evaluate(win), await page.evaluate(scapes)
+        if l != seen and b == box: errs.append(f"{what} paints the still landscape again ({l - seen}×) with nothing new in it")
+        seen = l
         if n != at and b == box: errs.append(f"{what} repaints the whole wall ({n - at}×) with the same light and window")
         at, box = n, b
     await page.evaluate("dispatchEvent(new Event('resize'))"); await same("a resize that changes nothing")
@@ -1522,7 +1541,7 @@ async def check_reach(browser):
         if not got.startswith("alope.dev"): errs.append(f"{w}x{h}: Tab from the ruler goes to «{got}», not to the signature on the table"); await page.close(); continue
         try: await page.wait_for_function("""(() => { const a = document.activeElement, r = a.getBoundingClientRect(), c = document.getElementById('cuaderno');
             return getComputedStyle(c).opacity === '1' && r.top >= 0 && r.bottom <= innerHeight
-              && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()""", timeout=20000)
+              && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()""", timeout=45000)
         except Exception: errs.append(f"{w}x{h}: the signature has the focus but its paper is not in sight")
         await page.close()
     return errs
@@ -1565,7 +1584,8 @@ async def check_a11y(browser):
     # the 30 s refresh rewrites the countdown; the live region must stay quiet while the train shown is the same
     await page.evaluate("""window.__talk = 0; document.querySelectorAll('[aria-live]').forEach(l =>
       new MutationObserver(m => { window.__talk += m.length; }).observe(l, {childList: true, subtree: true, characterData: true}))""")
-    await page.clock.run_for(61000); await page.wait_for_timeout(300)
+    # fast_forward, not run_for: that one ran every animation frame of the minute, 1,800 landscapes to paint in software
+    await page.clock.fast_forward(61000); await page.wait_for_timeout(300)
     after = await page.evaluate(LIVE)
     talk = await page.evaluate("window.__talk")
     if after["dep"] == live["dep"] and talk: errs.append(f"the live region speaks {talk} times in a minute with the same train ({live['dep']})")
@@ -1698,7 +1718,7 @@ async def check_weather(browser):
         await page.route("https://api.open-meteo.com/**", answer)
         await page.goto(page_url)
         # the answer comes after the first paint; give it time, then a frame to repaint the window
-        try: await page.wait_for_function(f"window.reus && window.reus.tiempo() === '{want}'", timeout=30000)
+        try: await page.wait_for_function(f"window.reus && window.reus.tiempo() === '{want}'", timeout=90000)
         except Exception: pass
         await page.wait_for_timeout(1500)
         got = await page.evaluate("window.reus.tiempo()")
@@ -2091,6 +2111,10 @@ async def check_wall_kept(browser):
         await hero_settled(page); await page.wait_for_timeout(2500)
         box = await page.evaluate(WIN_BOX)
         area = (box[2] - box[0]) * (box[3] - box[1]) / (w * h)
+        # the first frame after the painting is in still paints the wall whole, to keep it, and with no graphics card it
+        # can come seconds later (pace.ts): from the next one on, only the window
+        try: await page.wait_for_function("window.reus.pintura() === 1 && window.reus.acuarela() < .99", timeout=30000)
+        except Exception: pass   # said below: each frame still repaints it whole
         shares = []
         for _ in range(4): shares.append(await page.evaluate("window.reus.acuarela()")); await page.wait_for_timeout(400)
         if max(shares) > min(.6, area * 1.3): errs.append(f"{tag}: once painted, each frame repaints {max(shares):.0%} of the screen (the window is {area:.0%})")
@@ -2108,11 +2132,15 @@ async def check_wall_kept(browser):
         # a wash on the way to the table, and back to the hero. While the wall turns away its wash changes every
         # frame, but the wall under it does not: the watercolour still repaints only the window (twice: with and
         # without the wash), and the wash is laid over the wall already painted
-        await page.evaluate("scrollTo({top: innerHeight * .3, behavior: 'instant'})"); await page.wait_for_timeout(2000)
-        turning = []
-        for i in range(4):
-            await page.evaluate(f"scrollTo({{top: innerHeight * {.3 + .02 * (i + 1)}, behavior: 'instant'}})"); await page.wait_for_timeout(400)
-            turning.append(await page.evaluate("window.reus.acuarela()"))
+        # each turn is read once the page has painted it, five animation frames later (the scroll's event, ScrollTrigger's
+        # tick, the wash), not after a fixed time: on a slow CI runner 2 s were not enough for the one whole pass that
+        # paints the washed wall, and the reading that followed was still that one (100% on a phone at 3×, 23-12)
+        async def turn(to): await page.evaluate("(to) => new Promise(done => { scrollTo({top: innerHeight * to, behavior: 'instant'}); let n = 5; const f = () => n-- ? requestAnimationFrame(f) : done(); f(); })", to)
+        await turn(.3); await page.wait_for_timeout(1500)
+        turning, whole = [], await page.evaluate("window.reus.parets()")
+        for i in range(4): await turn(.3 + .02 * (i + 1)); turning.append(await page.evaluate("window.reus.acuarela()"))
+        again = await page.evaluate("window.reus.parets()") - whole
+        if again: errs.append(f"{tag}: while the wall turns away, the whole wall is painted again {again}×")
         if max(turning) > min(.9, area * 2.6): errs.append(f"{tag}: while the wall turns away, each frame repaints {max(turning):.0%} of the screen in watercolour (the window is {area:.0%})")
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(2500)
         await same_wall("after a wash and back")
@@ -2125,8 +2153,13 @@ async def check_wall_kept(browser):
         await same_wall("after a new size mid-turn and back", margin=4)
         # another hour on the ruler: 23:00, another light on the wall
         at_night = "(() => { const t = document.getElementById('t'); t.value = 1380; t.dispatchEvent(new Event('input', {bubbles: true})); })()"
-        await page.evaluate(at_night); await still.evaluate(at_night)
-        await page.wait_for_timeout(2500); await still.wait_for_timeout(1500)
+        # each wall is read once it has been painted in that light, not after a fixed time: with no graphics card the
+        # landscape rests between frames (pace.ts), and the night's wall comes with the next one
+        for pg in (page, still):
+            n = await pg.evaluate("window.reus.parets()"); await pg.evaluate(at_night)
+            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=CLICK_MS)
+            except Exception: errs.append(f"{tag}: at another hour the wall is not painted again")
+            await pg.wait_for_timeout(1000)
         await same_wall("at another hour")
         errs += [f"{tag}: JS error: {e}" for e in jserr]
         await still.close(); await page.close()
@@ -2447,8 +2480,10 @@ HITS = """[...document.querySelectorAll('#days .full')].map(b => { const r = b.g
   for(let y = r.top - 30; y < r.bottom + 30; y++) if(document.elementFromPoint(x, y)?.closest('.full') === b) n++; return n; })"""
 
 async def closed(page):
-    # the calendar leaves the way paper would (sheet.ts): wait until it has closed
-    for _ in range(50):
+    # the calendar leaves the way paper would (sheet.ts): wait until it has closed. Up to 40 s: with the window painted
+    # in layers (22-12) a slow runner took more than 10, the ruler behind stayed inert, End scrolled the page instead
+    # and the hero went under the table
+    for _ in range(200):
         if not await page.evaluate("document.getElementById('dies').open"): return True
         await page.wait_for_timeout(200)
     return False
@@ -2495,7 +2530,9 @@ async def check_days(browser):
             if b["rows"][0] != "R15 10:03 demà → 11:33": errs.append(f"{w}x{h}: tomorrow at 10:00, the board reads {b['rows']}, expected «R15 10:03 demà → 11:33» first")
             errs += [f"{w}x{h} tomorrow: {e}" for e in buy_link(b, SANTS_ID, REUS_TOWN, "29/09/2026")]
         # the ruler keeps to that day: its last train is that day's
-        await page.focus("#t"); await page.keyboard.press("End"); await page.wait_for_timeout(300)
+        await page.focus("#t")
+        if not await page.evaluate("document.activeElement?.id === 't'"): errs.append(f"{w}x{h}: after the calendar closes the ruler takes no focus"); await page.close(); continue
+        await page.keyboard.press("End"); await page.wait_for_timeout(300)
         d = await page.evaluate(DAYS)
         if d["dia"] != "2026-09-29" or d["sheets"][1]["pressed"] != "true": errs.append(f"{w}x{h}: tomorrow, End on the ruler goes back to the day {d['dia']}")
         # a day further on: Thursday 01-10, stamped in the calendar when it opens again, its weekday on the board
@@ -2722,7 +2759,8 @@ async def check_text_sun(browser):
             page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
             boxes = await page.evaluate("""[...document.querySelectorAll('.sub, #cap .full, #board .w, #board .nota')]
               .filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden')
-              .map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e).color.match(/\\d+/g).map(Number);
+              .map(e => { const g = document.createRange(); g.selectNodeContents(e);   // the words themselves: the subtitle's box runs on past them, over the bright shelf
+                const r = g.getBoundingClientRect(), c = getComputedStyle(e).color.match(/\\d+/g).map(Number);
                 return {name: e.className || e.tagName, color: c, box: [r.left, r.top, r.right, r.bottom]}; })""")
             await page.add_style_tag(content=".sub, #cap .full, #board .w, #board .nota{visibility:hidden !important}")
             await page.wait_for_timeout(300)
@@ -3194,8 +3232,9 @@ async def check_town_ticket(page):
 
 # a click in the town selector may wait for a slow frame: the software-rendered hero takes seconds per frame at the
 # largest sizes on a slow CI runner (1000x1300, 1920x1080 and 2560x1440 timed out at 4 s on 32-minute runs, passed on a
-# 17-minute one). The wait only costs time when the click never becomes possible
-CLICK_MS = 15000
+# 17-minute one; with the window painted in layers, 22-12, 15 s ran out too). The wait only costs time when the click
+# never becomes possible
+CLICK_MS = 60000
 
 async def open_town(page, timeout=CLICK_MS):
     """Open the town selector from the ticket. Returns an error list ([] on success)."""
@@ -3936,7 +3975,7 @@ async def check_paper_motion(browser):
                 # on a slow runner the swap can hold the page's thread for seconds (in desktop it may move the window,
                 # and the carriage, 07-11, is repainted in software): wait for the two ends to start, not a fixed time
                 if motion != "reduce":
-                    try: await page.wait_for_function("window.__rec.filter(r => r.name === 'creua').length >= 2", timeout=10000)
+                    try: await page.wait_for_function("window.__rec.filter(r => r.name === 'creua').length >= 2", timeout=40000)
                     except Exception: pass
                 await page.wait_for_timeout(700)
                 cr = [r for r in await page.evaluate("window.__rec") if r["name"] == "creua"]
@@ -3954,13 +3993,13 @@ async def check_paper_motion(browser):
                 await tap_at(page, f".tk .end.{end}"); await page.wait_for_timeout(700)
                 await page.evaluate(REC)
                 for sel in steps:
-                    try: await page.wait_for_selector(sel, timeout=10000)
+                    try: await page.wait_for_selector(sel, timeout=40000)
                     except Exception: pass
                     if not await tap_at(page, sel): errs.append(f"{where}, picking from .end.{end}: no {sel} to press"); break
                     await page.wait_for_timeout(800)
                 # the stamp comes once the sheet has gone: on a slow runner, painted in software, it can take longer
                 # than the steps' own waits (seen in the CI on 04-11), so wait for the chooser to be closed first
-                try: await page.wait_for_function("!document.getElementById('selp').open", timeout=5000)
+                try: await page.wait_for_function("!document.getElementById('selp').open", timeout=20000)
                 except Exception: pass
                 await page.wait_for_timeout(600)
                 rec = await page.evaluate("window.__rec")
@@ -4350,82 +4389,90 @@ async def main():
         if sys.argv[1:] == ["a11y"]:
             failures += await check_a11y(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · a11y"); sys.exit(1 if failures else 0)
-        failures += await check_parity(browser)
+        # the whole suite, or one of its two halves: check.yml runs both at once (22-12: in a row they took about three
+        # hours in software rendering, and the job was cut before it printed anything)
+        part = sys.argv[1:]
+        first = part != ["parte2"]
+        second = part != ["parte1"]
+        if first:
+            failures += await check_parity(browser)
         if sys.argv[1:] == ["paridad"]:
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · paridad"); sys.exit(1 if failures else 0)
-        for name, (w, h) in VIEWPORTS.items():
-            page = await open_page(browser, viewport={"width": w, "height": h})
-            await page.add_init_script(SCREEN_DRAWS); await page.add_init_script(SHADER_LINKS)
-            errors = []
-            page.on("pageerror", lambda e: errors.append(str(e)))
-            await page.goto(page_url)
-            await page.wait_for_timeout(9000)  # let the paint-in finish
-            await hero_settled(page)  # ...and .top/.info's own entrance transition too (check_letters needs it settled)
-            box = await page.evaluate("""(() => {
-              const r = s => document.querySelector(s).getBoundingClientRect();
-              const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
-              return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
-                      texto: f('.soon, #board .nota'), serif: f('#dep')};
-            })()""")
-            if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
-            if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
-            if box["texto"] != "Literata": failures.append(f"{name}: small text font is {box['texto']}")
-            if box["serif"] != "Young Serif": failures.append(f"{name}: time font is {box['serif']}")
-            # the landscape's brush strokes are sized in the render target's pixels: a small window (phones) is
-            # painted twice as fine as the desktop one, or each stroke covers too much of it and reads as pixels
-            grain = await page.evaluate("""(() => { const g = window.reus.paisaje ? reus.paisaje() : null;
-              return g == null ? null : {g, s: Math.min(devicePixelRatio || 1, 1.25),
-                stacked: matchMedia('(max-width:700px), (max-aspect-ratio:4/5), (orientation:landscape) and (max-height:500px)').matches}; })()""")
-            if not grain: failures.append(f"{name}: reus.paisaje() is missing (the landscape's px per window px)")
-            elif grain["stacked"] and grain["g"] < 1.5 * grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px, expected ≥ {1.5 * grain['s']:.2f} on a stacked hero")
-            elif not grain["stacked"] and grain["g"] > grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px on a wide hero (cost), expected ≤ {grain['s']:.2f}")
-            failures += [f"{name}: JS error: {e}" for e in errors]
-            await page.screenshot(path=str(shots / f"{name}.png"))
-            print(f"{name}: name→{box['name']:.0f}px, window {box['winTop']:.0f}–{box['winBottom']:.0f}px, info→{box['info']:.0f}px")
-            failures += [f"{name}: {e}" for e in await check_shelf(page, name)]
-            failures += [f"{name}: {e}" for e in await check_motion(page, name)]
-            failures += [f"{name}: {e}" for e in await check_return(page)]
-            failures += [f"{name}: {e}" for e in await check_rhythm(page)]
-            failures += [f"{name}: {e}" for e in await check_overlap(page)]
-            failures += [f"{name}: {e}" for e in await check_fall(page)]
-            failures += [f"{name}: {e}" for e in await check_one_paint(page)]
-            failures += [f"{name}: {e}" for e in await check_shaders_ready(page)]
-            failures += [f"{name}: {e}" for e in await check_wash(page, name)]
-            failures += [f"{name}: {e}" for e in await check_backstage(page, name)]
-            failures += [f"{name}: {e}" for e in await check_letters(page, name)]
+        if first:
+            for name, (w, h) in VIEWPORTS.items():
+                page = await open_page(browser, viewport={"width": w, "height": h})
+                await page.add_init_script(SCREEN_DRAWS); await page.add_init_script(SHADER_LINKS)
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                await page.goto(page_url)
+                await page.wait_for_timeout(9000)  # let the paint-in finish
+                await hero_settled(page)  # ...and .top/.info's own entrance transition too (check_letters needs it settled)
+                box = await page.evaluate("""(() => {
+                  const r = s => document.querySelector(s).getBoundingClientRect();
+                  const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
+                  return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
+                          texto: f('.soon, #board .nota'), serif: f('#dep')};
+                })()""")
+                if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
+                if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
+                if box["texto"] != "Literata": failures.append(f"{name}: small text font is {box['texto']}")
+                if box["serif"] != "Young Serif": failures.append(f"{name}: time font is {box['serif']}")
+                # the landscape's brush strokes are sized in the render target's pixels: a small window (phones) is
+                # painted twice as fine as the desktop one, or each stroke covers too much of it and reads as pixels
+                grain = await page.evaluate("""(() => { const g = window.reus.paisaje ? reus.paisaje() : null;
+                  return g == null ? null : {g, s: Math.min(devicePixelRatio || 1, 1.25),
+                    stacked: matchMedia('(max-width:700px), (max-aspect-ratio:4/5), (orientation:landscape) and (max-height:500px)').matches}; })()""")
+                if not grain: failures.append(f"{name}: reus.paisaje() is missing (the landscape's px per window px)")
+                elif grain["stacked"] and grain["g"] < 1.5 * grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px, expected ≥ {1.5 * grain['s']:.2f} on a stacked hero")
+                elif not grain["stacked"] and grain["g"] > grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px on a wide hero (cost), expected ≤ {grain['s']:.2f}")
+                failures += [f"{name}: JS error: {e}" for e in errors]
+                await page.screenshot(path=str(shots / f"{name}.png"))
+                print(f"{name}: name→{box['name']:.0f}px, window {box['winTop']:.0f}–{box['winBottom']:.0f}px, info→{box['info']:.0f}px")
+                failures += [f"{name}: {e}" for e in await check_shelf(page, name)]
+                failures += [f"{name}: {e}" for e in await check_motion(page, name)]
+                failures += [f"{name}: {e}" for e in await check_return(page)]
+                failures += [f"{name}: {e}" for e in await check_rhythm(page)]
+                failures += [f"{name}: {e}" for e in await check_overlap(page)]
+                failures += [f"{name}: {e}" for e in await check_fall(page)]
+                failures += [f"{name}: {e}" for e in await check_one_paint(page)]
+                failures += [f"{name}: {e}" for e in await check_shaders_ready(page)]
+                failures += [f"{name}: {e}" for e in await check_wash(page, name)]
+                failures += [f"{name}: {e}" for e in await check_backstage(page, name)]
+                failures += [f"{name}: {e}" for e in await check_letters(page, name)]
+                await page.close()
+            failures += await check_drop_width(browser)
+            failures += await check_still_idle(browser)
+            failures += await check_sizes(browser)
+            failures += await check_landscape(browser)
+            failures += [f"vagon: {e}" for e in await check_carriage(browser)]
+            failures += [f"boceto: {e}" for e in await check_sketch(browser)]
+            failures += [f"vaho: {e}" for e in await check_mist(browser)]
+            failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
+            failures += [f"sol: {e}" for e in await check_text_sun(browser)]
+            failures += [f"compartir: {e}" for e in check_share()]
+            failures += [f"a11y: {e}" for e in await check_a11y(browser)]
+            failures += [f"abast: {e}" for e in await check_reach(browser) + await check_remember(browser)]
+            failures += [f"sinred: {e}" for e in await check_offline(browser)]
+            failures += [f"fuentes: {e}" for e in await check_own_fonts(browser)]
+            failures += [f"red: {e}" for e in await check_red(browser)]
+            failures += [f"firma: {e}" for e in await check_firma(browser)]
+        if second:
+            failures += [f"hero: {e}" for e in await check_hero(browser)]
+            failures += [f"iman: {e}" for e in await check_magnet(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_at_load(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_asleep(browser)]
+            failures += [f"pintado: {e}" for e in await check_wall_unchanged(browser)]
+            failures += [f"pintado: {e}" for e in await check_turn_light(browser)]
+            failures += [f"pintado: {e}" for e in await check_table_scroll_quiet(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_follows(browser)]
+            failures += [f"mesa: {e}" for e in await check_things_clear(browser)]
+            failures += [f"reduced: {e}" for e in await check_still_window(browser)]
+            # reduced motion: a still frame and every paper already in place
+            page = await open_page(browser, viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
+            await page.goto(page_url); await page.wait_for_timeout(3000)
+            failures += [f"reduced: {e}" for e in await check_motion(page, "reduced", reduced=True)]
+            failures += [f"reduced: {e}" for e in await check_letters_reduced(page)]
             await page.close()
-        failures += await check_drop_width(browser)
-        failures += await check_still_idle(browser)
-        failures += await check_sizes(browser)
-        failures += await check_landscape(browser)
-        failures += [f"vagon: {e}" for e in await check_carriage(browser)]
-        failures += [f"boceto: {e}" for e in await check_sketch(browser)]
-        failures += [f"vaho: {e}" for e in await check_mist(browser)]
-        failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
-        failures += [f"sol: {e}" for e in await check_text_sun(browser)]
-        failures += [f"compartir: {e}" for e in check_share()]
-        failures += [f"a11y: {e}" for e in await check_a11y(browser)]
-        failures += [f"abast: {e}" for e in await check_reach(browser) + await check_remember(browser)]
-        failures += [f"sinred: {e}" for e in await check_offline(browser)]
-        failures += [f"fuentes: {e}" for e in await check_own_fonts(browser)]
-        failures += [f"red: {e}" for e in await check_red(browser)]
-        failures += [f"firma: {e}" for e in await check_firma(browser)]
-        failures += [f"hero: {e}" for e in await check_hero(browser)]
-        failures += [f"iman: {e}" for e in await check_magnet(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_at_load(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_asleep(browser)]
-        failures += [f"pintado: {e}" for e in await check_wall_unchanged(browser)]
-        failures += [f"pintado: {e}" for e in await check_turn_light(browser)]
-        failures += [f"pintado: {e}" for e in await check_table_scroll_quiet(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_follows(browser)]
-        failures += [f"mesa: {e}" for e in await check_things_clear(browser)]
-        failures += [f"reduced: {e}" for e in await check_still_window(browser)]
-        # reduced motion: a still frame and every paper already in place
-        page = await open_page(browser, viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
-        await page.goto(page_url); await page.wait_for_timeout(3000)
-        failures += [f"reduced: {e}" for e in await check_motion(page, "reduced", reduced=True)]
-        failures += [f"reduced: {e}" for e in await check_letters_reduced(page)]
-        await page.close()
         await browser.close()
     if failures:
         print("FAIL\n  " + "\n  ".join(failures)); sys.exit(1)

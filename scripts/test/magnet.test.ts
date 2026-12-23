@@ -3,7 +3,7 @@
 // the real gestures
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { settle } from '../../src/magnet.ts';
+import { glide, settle } from '../../src/magnet.ts';
 
 test('going down past the first nudge: on to the table', () => {
   assert.equal(settle(.35, 1), 1);
@@ -32,4 +32,14 @@ test('at either end, it stays', () => {
 test('with no direction yet, the nearer end', () => {
   assert.equal(settle(.4, 0), 0);
   assert.equal(settle(.6, 0), 1);
+});
+
+test('the page glides there by the clock: a slow device takes fewer steps, not longer', () => {
+  // GSAP lets a slow frame count for 33 ms: with a frame every second the turn crawled, half done for many seconds (23-12)
+  const at = glide(650, 0, 500);
+  assert.equal(at(0), 650);
+  assert.equal(Math.round(at(250)), 325);
+  assert.ok(at(100) > at(200) && at(100) > 590, 'it leaves slowly');
+  assert.equal(at(500), 0);
+  assert.equal(at(3000), 0);
 });

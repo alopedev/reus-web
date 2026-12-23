@@ -1,9 +1,9 @@
-// where the carriage built in 3D puts its seats, its camera and its lamp (src/carriage.ts, used by src/room.ts):
+// where the carriage built in 3D puts its seats, its camera and its light (src/carriage.ts, used by src/room.ts):
 // on a wide screen a bay of two seats either side of the window; on a phone our seat alone, close up, in profile at
 // the window's lower-left corner, cut by the screen's bottom edge below its armrest (Àlex, 07-11). `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, ARMREST } from '../../src/carriage.ts';
+import { plan, shade, ARMREST } from '../../src/carriage.ts';
 
 // a desktop's window (1440 × 900) and a phone's (390 × 844), as world.ts measures them: fractions of the screen, y up
 const A = 1440/900, desk = { x: .32, y: .40, z: .68, w: .78 };
@@ -22,7 +22,6 @@ test('on a wide screen, two seats either side of the window, face to face, stand
   // the two in front of the window face it: the left one faces right, the right one left; each has a grab handle
   const front = p.seats.filter(s => s.handle);
   assert.deepEqual(front.map(s => [Math.sign(s.x - cx), s.dir]).sort(), [[-1, 1], [1, -1]]);
-  assert.equal(p.lamp, null);
   assert.deepEqual(p.eye, [A/2, .5, 1.7]);
 });
 
@@ -32,7 +31,7 @@ test('on a phone, our seat alone, close up at the left edge, its armrest at a qu
   assert.equal(ours.length, 1);
   const s = ours[0];
   assert.equal(s.dir, 1, 'facing the window, seen in profile');
-  assert.ok(near(s.x, phone.x*a - .015), 'its back just left of the window\'s left edge (Àlex, 08-11)');
+  assert.ok(near(s.x, phone.x*a - .002), 'its back at the window\'s left edge, so that its headrest comes over the glass as far as where Àlex placed it (08-11; the new back is slimmer)');
   assert.ok(near(s.scale, .6), 'a fixed size on the screen, whatever the window measures');
   assert.ok(near(s.y0 + ARMREST*s.scale, .204), 'the armrest a fifth up the screen: the bottom edge cuts below it');
   assert.ok(s.y0 < 0, 'its base off the screen');
@@ -44,17 +43,18 @@ test('on a phone, our seat alone, close up at the left edge, its armrest at a qu
   assert.deepEqual(p.eye, [a/2, .5, 1.7], 'the same straight-on view as a desktop');
 });
 
-test('on a phone, a lamp over our seat (lit only at night, see room.ts); none on a wide screen', () => {
-  const p = plan(a, phone, false);
-  assert.ok(p.lamp);
-  assert.ok(p.lamp![0] < phone.x*a + .1, 'over our seat, at the window\'s left');
-  assert.equal(plan(A, desk, true).lamp, null);
+test('the light under the rack: over the window and off the wall, on a phone and on a desktop', () => {
+  for(const [AA, win, wide] of [[A, desk, true], [a, phone, false]] as const){
+    const p = plan(AA, win, wide);
+    assert.ok(p.strip[0] > win.w && p.strip[0] <= p.rack!, 'over the window, under the rack');
+    assert.ok(p.strip[1] > .05*p.m && p.strip[1] < .36*p.m, 'under the shelf, not beyond it');
+  }
 });
 
 test('on a screen with no room at the sides but a window away from its edge, our seat stands at the window\'s corner', () => {
   // 900 × 900: a desktop's window in the middle, too close to the edges for a bay of seats
   const win = { x: .2, y: .388, z: .8, w: .758 }, p = plan(1, win, false), s = p.seats.find(t => t.handle)!;
-  assert.ok(near(s.x - win.x*1, -.015), 'as far from the window\'s left edge as on a phone');
+  assert.ok(near(s.x - win.x*1, -.002), 'as far from the window\'s left edge as on a phone');
   assert.ok(s.y0 + 1.19*s.scale > win.y, 'its backrest rises over the window\'s bottom edge');
 });
 
@@ -81,7 +81,50 @@ test('the rack and its luggage are drawn only where they fit whole under the scr
   assert.equal(plan(667/375, sideways, false).rack, null, 'a phone held sideways has none');
 });
 
-test('the case and the backpack on the rack: over the window\'s right half, a little further right on a phone', () => {
-  assert.ok(near(plan(A, desk, true).bags, .565*A));
-  assert.ok(near(plan(a, phone, false).bags, .565*a + .021), 'moved 19 px right on a 390 × 844 phone (Àlex, 08-11)');
+// 22-12: the luggage was cut by the phone's edge and, on a desktop, hid under the ticket. A bag is .36 m wide and stands
+// .2 m off the wall; the case .44 with its handle
+test('the luggage is seen whole: the case and the bag side by side on a desktop, on a phone the bag alone by the ticket', () => {
+  const across = (AA: number, x: number, z: number) => (AA/2 + (x - AA/2)*1.7/(1.7 - z))/AA;
+  const d = plan(A, desk, true), { suitcase, bag } = d.luggage!;
+  assert.ok(across(A, suitcase! - .24*d.m, .32*d.m) > 627/1440, 'right of the name\'s board');
+  assert.ok(across(A, bag + .18*d.m, .32*d.m) < 1090/1440, 'left of the ticket');
+  assert.ok(suitcase! + .2*d.m < bag - .18*d.m, 'one beside the other');
+  const p = plan(a, phone, false);
+  assert.equal(p.luggage!.suitcase, null);
+  assert.ok(across(a, p.luggage!.bag + .18*p.m, .32*p.m) < .995, 'inside the right edge');
+  assert.ok(across(a, p.luggage!.bag - .18*p.m, .32*p.m) > 222/390, 'clear of the ticket');
+});
+
+// the small things a real carriage has on its wall (22-12: the wall read as rough stone with nothing on it): the
+// moulded panels' joints, the emergency hammer, the bin under the window. Each whole and where it can be seen, or not
+// drawn at all
+test('the panels\' joints never cross the window, and stand level either side of it', () => {
+  for(const p of [plan(A, desk, true), plan(a, phone, false)]){
+    const w = p.cx - .84*p.m > 0 ? desk : phone, AA = w === desk ? A : a;
+    for(const x of p.joints) assert.ok(x < w.x*AA - .03*p.m || x > w.z*AA + .03*p.m, `a joint at ${x}`);
+    for(const x of p.joints) assert.ok(p.joints.some(y => near(y - p.cx, p.cx - x)), 'symmetric about the window');
+  }
+});
+test('the hammer hangs between the window and the seat, and the bin under the window: only where there is a bay of seats', () => {
+  const d = plan(A, desk, true);
+  assert.ok(d.hammer && d.hammer[0] > desk.z*A + .09*d.m, 'clear of the window\'s frame');
+  assert.ok(d.hammer![0] < d.cx + .81*d.m + .02*d.m, 'not behind the next seats');
+  assert.ok(d.bin && near(d.bin[0], d.cx) && d.bin[1] < desk.y - .12*d.m);
+  const p = plan(a, phone, false);
+  assert.equal(p.hammer, null); assert.equal(p.bin, null);
+});
+
+// the shade behind the board's words: it falls to the floor and to the screen's edges, so that it reads as the foot of
+// the wall in shadow and not as a box laid under the text
+test('the shade behind the board runs to the floor and the sides', () => {
+  const win = { x: .3, y: .4, z: .7, w: .8 };
+  const s = shade({ x: .04, y: .2, z: .96, w: .33 }, win, false);
+  assert.ok(s.x < 0 && s.z > 1 && s.y < 0);
+  assert.equal(s.w, .33);
+  // on a wide screen only to the sides: below the rows the seats keep their light
+  assert.deepEqual(shade({ x: .04, y: .2, z: .96, w: .33 }, win, true), { ...s, y: .2 });
+});
+test('on a phone on its side it keeps to the board\'s column and never enters the glass', () => {
+  const s = shade({ x: .54, y: .3, z: .98, w: .5 }, { x: .02, y: .03, z: .5, w: .97 }, false);
+  assert.equal(s.x, .5); assert.ok(s.z > 1 && s.y < 0);
 });

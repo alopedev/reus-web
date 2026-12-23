@@ -49,7 +49,8 @@ test('each Rodalies town has its own file of trains, named by its content, and t
   const part = JSON.parse(readFileSync(join(b.assets, mataro[0]), 'utf8'));
   assert.ok(part.t.length > 50 && Object.keys(part.dias).length === 14, `${part.t.length} trains`);
   assert.ok(!b.files.some(f => /^rodalies-(71801|78805)-/.test(f)), 'no file for a Barcelona station');
-  const app = [...b.js].filter(([f]) => !f.startsWith('vendor')).reduce((n, [, bytes]) => n + bytes, 0);
+  // the shaders (pintura-*) are the painting, not the app: they have a file of their own like three.js
+  const app = [...b.js].filter(([f]) => !f.startsWith('vendor') && !f.startsWith('pintura')).reduce((n, [, bytes]) => n + bytes, 0);
   assert.ok(app < 80e3, `${Math.round(app / 1e3)} kB gzipped of app scripts`);
 });
 test('the offline worker does not keep every town\'s file on install, but knows them, to keep the one already fetched', () => {

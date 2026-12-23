@@ -68,14 +68,32 @@ const offline = {
   },
 };
 
+// the shaders (src/shaders/*.frag, imported ?raw) go into the build without their comments: they explain the painting at
+// length in prose, which no browser needs, and with them the app's script passed its 80 kB (22-12). Preprocessor lines
+// keep their own line; nothing else in a shader depends on its layout
+export function bareShader(src){
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean)
+    .map(l => l.startsWith('#') ? l : l.replace(/\s*([=*/<>(){},;:?&|!\[\]])\s*/g, '$1').replace(/\s+/g, ' ')).join('\n');
+}
+const shaders = {
+  name: 'capacasa-shaders',
+  enforce: 'pre',
+  apply: 'build',
+  load(id){
+    const m = /^(.*\.frag)\?raw$/.exec(id);
+    return m ? `export default ${JSON.stringify(bareShader(readFileSync(m[1], 'utf8')))};` : null;
+  },
+};
+
 export default defineConfig({
   root: 'src',
   build: {
     outDir: process.env.OUT_DIR || '../dist', emptyOutDir: true,
     // three.js and GSAP in a file of their own (30-10): the robot publishes a new timetable almost every day, and with
-    // it the app's file changes name; theirs does not, so a visitor who comes back downloads ~50 kB again, not ~230
-    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'vendor', test: /node_modules[\\/](three|gsap)[\\/]/ }] } } },
+    // it the app's file changes name; theirs does not, so a visitor who comes back downloads ~50 kB again, not ~230.
+    // The shaders likewise (pintura-*.js, 22-12): the painting changes far less often than the timetable
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'vendor', test: /node_modules[\\/](three|gsap)[\\/]/ }, { name: 'pintura', test: /src[\\/]shaders[\\/]/ }] } } },
   },
   resolve: { alias: red ? [{ find: /^\.\.\/data\/red\.json$/, replacement: fileURLToPath(new URL(red, import.meta.url)) }] : [] },
-  plugins: [rodalies, offline],
+  plugins: [shaders, rodalies, offline],
 });

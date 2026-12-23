@@ -1,5 +1,6 @@
 import { NET } from './time';
 import { createLive, type LiveOptions } from './live';
+import { patience } from './patience';
 
 // the weather at home, now: what the window paints over the chosen town's landscape (08-10, Àlex: raindrops on the
 // glass under a grey sky). Open-Meteo, free and keyless, answers from any web page (CORS); when it does not answer
@@ -25,7 +26,7 @@ const askOpenMeteo: Ask = async town => {
   const ll = NET.estaciones[town]?.ll;
   if(!ll) return null;
   try {
-    const res = await fetch(`${URL_}?latitude=${ll[0]}&longitude=${ll[1]}&current=weather_code`, { signal: AbortSignal.timeout(WAIT) });
+    const res = await fetch(`${URL_}?latitude=${ll[0]}&longitude=${ll[1]}&current=weather_code`, { signal: patience(WAIT) });
     return res.ok ? await res.json() : null;
   } catch { return null; }
 };

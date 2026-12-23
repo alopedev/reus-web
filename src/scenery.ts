@@ -1,6 +1,7 @@
 import { reduce, state } from './state';
 import { byId } from './dom';
 import type { World } from './world';
+import { createPace } from './pace';
 
 // still(): whoever changes what the window shows (the time, the weather, its size) asks for the still frame again;
 // while the landscape moves, its own loop paints it and still() does nothing
@@ -18,6 +19,7 @@ export function createScenery(world: World | null, onIn: () => void = () => {}):
   // first frame comes a second late (the 3D carriage, the programs) opened on the wall already painted, and the pencil
   // sketch showed only in the window (Àlex 08-11)
   let t0 = -1, shown = 0, lastT = performance.now(), rafId = 0, acc = 0, v = 0, playing = !reduce;
+  const pace = createPace();
   const stage = byId('stage');
   function show(){ if(stage.classList.contains('in')) return; stage.classList.add('in'); onIn(); }
   function repaint(){
@@ -29,11 +31,17 @@ export function createScenery(world: World | null, onIn: () => void = () => {}):
     const dt = Math.min(.05, (t-lastT)/1000); lastT = t;
     if(t0 < 0) t0 = t;
     const el = (t - t0)/1000, reveal = Math.min(1, el/PAINT); shown = reveal;
-    if(el > PAINT*.75) show();
     const target = el > PAINT ? SPEED * (state.dir==='bcn' ? -1 : 1) : 0;
     v += (target - v) * Math.min(1, dt*.45);
-    acc += dt;
-    if(acc >= 1/30){ world!.frame(v*acc, Math.floor(el*8)/8, reveal); acc = 0; }
+    // on a device that cannot keep up it waits its turn (pace.ts), the train a little slower rather than in leaps; and
+    // it stands still while the wall turns to the table, which follows the finger
+    acc = Math.min(.1, acc + dt);
+    if(acc >= 1/30 && pace.due(t, world!.done()) && !(pace.slow() && world!.turning())){
+      const time = !pace.timing(); world!.frame(v*acc, Math.floor(el*8)/8, reveal, time); pace.painted(t); acc = 0;
+      // by what this frame painted, not by the clock: the name's flaps copy the board off the wall as they start
+      // (snap), and on a slow device the clock got here with the wall still the pencil sketch: white cells (23-12)
+      if(reveal > .75) show();
+    }
     if(playing && !document.hidden && !offstage) rafId = requestAnimationFrame(loop); else rafId = 0;
   }
   let offstage = false;
