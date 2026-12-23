@@ -69,3 +69,17 @@ test('on a slow device the landscape rests between frames, and stands still whil
   turning = false;
   until(26); assert.ok(at.length > n, 'and the landscape goes on after it');
 });
+
+// the name's flaps turn over a copy of the painted board (world.snap), taken as the texts come in. With frames that
+// take a second, the clock reached three quarters while the wall on screen was still the pencil sketch: the cells
+// turned white, with cream letters on them, and jumped to dark at the end (23-12)
+test('the texts come in only once the wall on screen is painted, however slow the device', async () => {
+  const { createScenery } = await import('../../src/scenery.ts');
+  let ends = 0, drawn = 0, atEntry = -1;
+  const slow = { frame: (_dx: number, _t: number, r: number, timed: boolean) => { drawn = r; if(timed) ends = now + 1100; },
+    resize() {}, done: () => now >= ends, turning: () => false } as unknown as World;
+  now = 0; next = null; entered = false;
+  createScenery(slow, () => { atEntry = drawn; }).repaint();
+  until(15);
+  assert.ok(atEntry >= .75, `the texts came in over a wall painted to ${atEntry}`);
+});

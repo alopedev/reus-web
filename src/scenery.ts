@@ -31,7 +31,6 @@ export function createScenery(world: World | null, onIn: () => void = () => {}):
     const dt = Math.min(.05, (t-lastT)/1000); lastT = t;
     if(t0 < 0) t0 = t;
     const el = (t - t0)/1000, reveal = Math.min(1, el/PAINT); shown = reveal;
-    if(el > PAINT*.75) show();
     const target = el > PAINT ? SPEED * (state.dir==='bcn' ? -1 : 1) : 0;
     v += (target - v) * Math.min(1, dt*.45);
     // on a device that cannot keep up it waits its turn (pace.ts), the train a little slower rather than in leaps; and
@@ -39,6 +38,9 @@ export function createScenery(world: World | null, onIn: () => void = () => {}):
     acc = Math.min(.1, acc + dt);
     if(acc >= 1/30 && pace.due(t, world!.done()) && !(pace.slow() && world!.turning())){
       const time = !pace.timing(); world!.frame(v*acc, Math.floor(el*8)/8, reveal, time); pace.painted(t); acc = 0;
+      // by what this frame painted, not by the clock: the name's flaps copy the board off the wall as they start
+      // (snap), and on a slow device the clock got here with the wall still the pencil sketch: white cells (23-12)
+      if(reveal > .75) show();
     }
     if(playing && !document.hidden && !offstage) rafId = requestAnimationFrame(loop); else rafId = 0;
   }
