@@ -4350,82 +4350,90 @@ async def main():
         if sys.argv[1:] == ["a11y"]:
             failures += await check_a11y(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · a11y"); sys.exit(1 if failures else 0)
-        failures += await check_parity(browser)
+        # the whole suite, or one of its two halves: check.yml runs both at once (22-12: in a row they took about three
+        # hours in software rendering, and the job was cut before it printed anything)
+        part = sys.argv[1:]
+        first = part != ["parte2"]
+        second = part != ["parte1"]
+        if first:
+            failures += await check_parity(browser)
         if sys.argv[1:] == ["paridad"]:
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · paridad"); sys.exit(1 if failures else 0)
-        for name, (w, h) in VIEWPORTS.items():
-            page = await open_page(browser, viewport={"width": w, "height": h})
-            await page.add_init_script(SCREEN_DRAWS); await page.add_init_script(SHADER_LINKS)
-            errors = []
-            page.on("pageerror", lambda e: errors.append(str(e)))
-            await page.goto(page_url)
-            await page.wait_for_timeout(9000)  # let the paint-in finish
-            await hero_settled(page)  # ...and .top/.info's own entrance transition too (check_letters needs it settled)
-            box = await page.evaluate("""(() => {
-              const r = s => document.querySelector(s).getBoundingClientRect();
-              const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
-              return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
-                      texto: f('.soon, #board .nota'), serif: f('#dep')};
-            })()""")
-            if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
-            if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
-            if box["texto"] != "Literata": failures.append(f"{name}: small text font is {box['texto']}")
-            if box["serif"] != "Young Serif": failures.append(f"{name}: time font is {box['serif']}")
-            # the landscape's brush strokes are sized in the render target's pixels: a small window (phones) is
-            # painted twice as fine as the desktop one, or each stroke covers too much of it and reads as pixels
-            grain = await page.evaluate("""(() => { const g = window.reus.paisaje ? reus.paisaje() : null;
-              return g == null ? null : {g, s: Math.min(devicePixelRatio || 1, 1.25),
-                stacked: matchMedia('(max-width:700px), (max-aspect-ratio:4/5), (orientation:landscape) and (max-height:500px)').matches}; })()""")
-            if not grain: failures.append(f"{name}: reus.paisaje() is missing (the landscape's px per window px)")
-            elif grain["stacked"] and grain["g"] < 1.5 * grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px, expected ≥ {1.5 * grain['s']:.2f} on a stacked hero")
-            elif not grain["stacked"] and grain["g"] > grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px on a wide hero (cost), expected ≤ {grain['s']:.2f}")
-            failures += [f"{name}: JS error: {e}" for e in errors]
-            await page.screenshot(path=str(shots / f"{name}.png"))
-            print(f"{name}: name→{box['name']:.0f}px, window {box['winTop']:.0f}–{box['winBottom']:.0f}px, info→{box['info']:.0f}px")
-            failures += [f"{name}: {e}" for e in await check_shelf(page, name)]
-            failures += [f"{name}: {e}" for e in await check_motion(page, name)]
-            failures += [f"{name}: {e}" for e in await check_return(page)]
-            failures += [f"{name}: {e}" for e in await check_rhythm(page)]
-            failures += [f"{name}: {e}" for e in await check_overlap(page)]
-            failures += [f"{name}: {e}" for e in await check_fall(page)]
-            failures += [f"{name}: {e}" for e in await check_one_paint(page)]
-            failures += [f"{name}: {e}" for e in await check_shaders_ready(page)]
-            failures += [f"{name}: {e}" for e in await check_wash(page, name)]
-            failures += [f"{name}: {e}" for e in await check_backstage(page, name)]
-            failures += [f"{name}: {e}" for e in await check_letters(page, name)]
+        if first:
+            for name, (w, h) in VIEWPORTS.items():
+                page = await open_page(browser, viewport={"width": w, "height": h})
+                await page.add_init_script(SCREEN_DRAWS); await page.add_init_script(SHADER_LINKS)
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                await page.goto(page_url)
+                await page.wait_for_timeout(9000)  # let the paint-in finish
+                await hero_settled(page)  # ...and .top/.info's own entrance transition too (check_letters needs it settled)
+                box = await page.evaluate("""(() => {
+                  const r = s => document.querySelector(s).getBoundingClientRect();
+                  const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
+                  return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
+                          texto: f('.soon, #board .nota'), serif: f('#dep')};
+                })()""")
+                if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
+                if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
+                if box["texto"] != "Literata": failures.append(f"{name}: small text font is {box['texto']}")
+                if box["serif"] != "Young Serif": failures.append(f"{name}: time font is {box['serif']}")
+                # the landscape's brush strokes are sized in the render target's pixels: a small window (phones) is
+                # painted twice as fine as the desktop one, or each stroke covers too much of it and reads as pixels
+                grain = await page.evaluate("""(() => { const g = window.reus.paisaje ? reus.paisaje() : null;
+                  return g == null ? null : {g, s: Math.min(devicePixelRatio || 1, 1.25),
+                    stacked: matchMedia('(max-width:700px), (max-aspect-ratio:4/5), (orientation:landscape) and (max-height:500px)').matches}; })()""")
+                if not grain: failures.append(f"{name}: reus.paisaje() is missing (the landscape's px per window px)")
+                elif grain["stacked"] and grain["g"] < 1.5 * grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px, expected ≥ {1.5 * grain['s']:.2f} on a stacked hero")
+                elif not grain["stacked"] and grain["g"] > grain["s"]: failures.append(f"{name}: landscape painted at {grain['g']:.2f} px per window px on a wide hero (cost), expected ≤ {grain['s']:.2f}")
+                failures += [f"{name}: JS error: {e}" for e in errors]
+                await page.screenshot(path=str(shots / f"{name}.png"))
+                print(f"{name}: name→{box['name']:.0f}px, window {box['winTop']:.0f}–{box['winBottom']:.0f}px, info→{box['info']:.0f}px")
+                failures += [f"{name}: {e}" for e in await check_shelf(page, name)]
+                failures += [f"{name}: {e}" for e in await check_motion(page, name)]
+                failures += [f"{name}: {e}" for e in await check_return(page)]
+                failures += [f"{name}: {e}" for e in await check_rhythm(page)]
+                failures += [f"{name}: {e}" for e in await check_overlap(page)]
+                failures += [f"{name}: {e}" for e in await check_fall(page)]
+                failures += [f"{name}: {e}" for e in await check_one_paint(page)]
+                failures += [f"{name}: {e}" for e in await check_shaders_ready(page)]
+                failures += [f"{name}: {e}" for e in await check_wash(page, name)]
+                failures += [f"{name}: {e}" for e in await check_backstage(page, name)]
+                failures += [f"{name}: {e}" for e in await check_letters(page, name)]
+                await page.close()
+            failures += await check_drop_width(browser)
+            failures += await check_still_idle(browser)
+            failures += await check_sizes(browser)
+            failures += await check_landscape(browser)
+            failures += [f"vagon: {e}" for e in await check_carriage(browser)]
+            failures += [f"boceto: {e}" for e in await check_sketch(browser)]
+            failures += [f"vaho: {e}" for e in await check_mist(browser)]
+            failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
+            failures += [f"sol: {e}" for e in await check_text_sun(browser)]
+            failures += [f"compartir: {e}" for e in check_share()]
+            failures += [f"a11y: {e}" for e in await check_a11y(browser)]
+            failures += [f"abast: {e}" for e in await check_reach(browser) + await check_remember(browser)]
+            failures += [f"sinred: {e}" for e in await check_offline(browser)]
+            failures += [f"fuentes: {e}" for e in await check_own_fonts(browser)]
+            failures += [f"red: {e}" for e in await check_red(browser)]
+            failures += [f"firma: {e}" for e in await check_firma(browser)]
+        if second:
+            failures += [f"hero: {e}" for e in await check_hero(browser)]
+            failures += [f"iman: {e}" for e in await check_magnet(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_at_load(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_asleep(browser)]
+            failures += [f"pintado: {e}" for e in await check_wall_unchanged(browser)]
+            failures += [f"pintado: {e}" for e in await check_turn_light(browser)]
+            failures += [f"pintado: {e}" for e in await check_table_scroll_quiet(browser)]
+            failures += [f"mesa: {e}" for e in await check_table_follows(browser)]
+            failures += [f"mesa: {e}" for e in await check_things_clear(browser)]
+            failures += [f"reduced: {e}" for e in await check_still_window(browser)]
+            # reduced motion: a still frame and every paper already in place
+            page = await open_page(browser, viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
+            await page.goto(page_url); await page.wait_for_timeout(3000)
+            failures += [f"reduced: {e}" for e in await check_motion(page, "reduced", reduced=True)]
+            failures += [f"reduced: {e}" for e in await check_letters_reduced(page)]
             await page.close()
-        failures += await check_drop_width(browser)
-        failures += await check_still_idle(browser)
-        failures += await check_sizes(browser)
-        failures += await check_landscape(browser)
-        failures += [f"vagon: {e}" for e in await check_carriage(browser)]
-        failures += [f"boceto: {e}" for e in await check_sketch(browser)]
-        failures += [f"vaho: {e}" for e in await check_mist(browser)]
-        failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
-        failures += [f"sol: {e}" for e in await check_text_sun(browser)]
-        failures += [f"compartir: {e}" for e in check_share()]
-        failures += [f"a11y: {e}" for e in await check_a11y(browser)]
-        failures += [f"abast: {e}" for e in await check_reach(browser) + await check_remember(browser)]
-        failures += [f"sinred: {e}" for e in await check_offline(browser)]
-        failures += [f"fuentes: {e}" for e in await check_own_fonts(browser)]
-        failures += [f"red: {e}" for e in await check_red(browser)]
-        failures += [f"firma: {e}" for e in await check_firma(browser)]
-        failures += [f"hero: {e}" for e in await check_hero(browser)]
-        failures += [f"iman: {e}" for e in await check_magnet(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_at_load(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_asleep(browser)]
-        failures += [f"pintado: {e}" for e in await check_wall_unchanged(browser)]
-        failures += [f"pintado: {e}" for e in await check_turn_light(browser)]
-        failures += [f"pintado: {e}" for e in await check_table_scroll_quiet(browser)]
-        failures += [f"mesa: {e}" for e in await check_table_follows(browser)]
-        failures += [f"mesa: {e}" for e in await check_things_clear(browser)]
-        failures += [f"reduced: {e}" for e in await check_still_window(browser)]
-        # reduced motion: a still frame and every paper already in place
-        page = await open_page(browser, viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
-        await page.goto(page_url); await page.wait_for_timeout(3000)
-        failures += [f"reduced: {e}" for e in await check_motion(page, "reduced", reduced=True)]
-        failures += [f"reduced: {e}" for e in await check_letters_reduced(page)]
-        await page.close()
         await browser.close()
     if failures:
         print("FAIL\n  " + "\n  ".join(failures)); sys.exit(1)

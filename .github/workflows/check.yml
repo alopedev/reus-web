@@ -8,9 +8,13 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # the full suite takes 40–58 min since the 3D carriage and the brush direction pass (08-11; 31 before);
-    # at 60 a slow runner was cut before it finished (13-11): headroom for it. The window painted in layers (22-12)
-    # costs about twice the old landscape in software rendering, and the suite ran past 90
+    # the full suite took 40–58 min since the 3D carriage and the brush direction pass (08-11; 31 before). With the
+    # window painted in layers (22-12) it takes about three hours in software rendering: it runs in two halves at
+    # once (`check.py parte1`, with the reference frames, and `parte2`), each about 80 min; 150 leaves headroom
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
@@ -27,12 +31,12 @@ jobs:
       - run: pip install playwright pillow && python -m playwright install --with-deps chromium
       - run: npm run build
       - run: npm run build:paridad
-      - run: python scripts/check.py
+      - run: python scripts/check.py parte${{ matrix.parte }}
       # the screenshots, and any reference frame written in this run, to review or commit
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: capturas
+          name: ${{ matrix.parte == 1 && 'capturas' || 'capturas-2' }}
           path: |
             screenshots/
             scripts/baseline/linux/
