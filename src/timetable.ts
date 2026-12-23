@@ -6,6 +6,7 @@ import { closeSheet, closesSoftly } from './sheet';
 import { choose, type Choice } from './choose';
 import { board } from './board';
 import { trams } from './trams';
+import { paintStrip } from './tira';
 import { talons } from './talons';
 import { cut, rag } from './paper';
 import { crossing } from './cross';
@@ -18,6 +19,7 @@ import { byId, find, redrawer } from './dom';
 import type { World } from './world';
 import type { Table } from './table';
 import type { Scenery } from './scenery';
+import type { Departures } from './departures';
 import type { createWeather } from './weather';
 import { notices, unread, type Avisos } from './avisos';
 import type { Retards } from './retards';
@@ -29,7 +31,7 @@ import { recall, keep, browserStore } from './remember';
 import { createParts } from './rodalies';
 
 // the hero's timetable: the next train, the ticket for the direction, the ruler of the day
-export function setupTimetable({ world, table, scenery, weather, avisos, retards }: { world: World | null, table: Table, scenery: Scenery, weather: ReturnType<typeof createWeather>, avisos: Avisos, retards: Retards }): { render(): void } {
+export function setupTimetable({ world, table, scenery, weather, avisos, retards, departures }: { world: World | null, table: Table, scenery: Scenery, weather: ReturnType<typeof createWeather>, avisos: Avisos, retards: Retards, departures: Departures }): { render(): void } {
   // the trip last chosen in this browser, before anything is drawn (remember.ts)
   Object.assign(state, recall(browserStore()));
   // a Rodalies town's trains come in their own file (rodalies.ts): asked for as soon as the town is the one shown
@@ -45,8 +47,19 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   // (6B, Àlex 06-10). The board is redrawn when the screen crosses over
   const narrow = matchMedia(PHONE);
   let cur: Trip | null = null;
+  // the strip of the day's light under the ruler (tira.ts), painted again only for another day or another width
+  const llum = byId<HTMLCanvasElement>('llum'), via = find('.track');
+  let lit = '';
+  function strip(day: string){
+    const x0 = via.offsetLeft, w = via.clientWidth, key = `${day} ${x0} ${w} ${llum.clientHeight}`;
+    if(!w || key === lit) return; lit = key;
+    paintStrip(llum, day, R0, R1, -llum.offsetLeft, -llum.offsetLeft + w);
+  }
+  new ResizeObserver(() => { const d = lit.split(' ')[0]; if(d) strip(d); }).observe(via);
   // now on the ruler: a thin orange line with «ara»; away from now, the station clock stands on it in place of the word
-  const nowLine = (m: number) => `<b class="nowline${m < R0 + 60 ? ' start' : m > R1 - 60 ? ' end' : ''}${state.useNow ? '' : ' away'}" style="left:${pos(m)}"><span>ara</span></b>`;
+  // (when the train shown leaves in minutes its cursor would cover the line and leave a sliver: the word stands on it)
+  const nowLine = (m: number, knob: number | null = null) => { const near = state.useNow && knob !== null && Math.abs(knob - m)/(R1 - R0)*via.clientWidth < 9;
+    return `<u class="passat" style="width:${pos(m)}"></u><b class="nowline${m < R0 + 60 ? ' start' : m > R1 - 60 ? ' end' : ''}${state.useNow ? '' : ' away'}${near ? ' junt' : ''}" style="left:${pos(near ? knob! : m)}"><span>ara</span></b>`; };
   function clock(m: number){
     nowBtn.hidden = state.useNow;
     nowBtn.style.left = pos(m);
@@ -72,9 +85,11 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
     if(world) world.setTime(v.light);
     table.setTime(v.light);
     setDate(v.day);
+    strip(v.tomorrow ? v.day : now.date);
     if(v.kind === 'none'){
       byId('ticks').innerHTML = nowLine(now.min);
-      boardDraw.draw(''); cur = null; setStamp([], []);
+      if(boardDraw.draw('')) departures.turn();
+      cur = null; setStamp([], []);
       // a Rodalies town whose trains are on their way says nothing yet; one whose trains could not come says so, not
       // that it has no train
       const lost = parts.failed(state.town), town = NET.estaciones[state.town].nombre;
@@ -92,7 +107,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
     byId('ticks').innerHTML = trams(v.ruler).map(p => 'tick' in p ? `<i class="${p.tick.on ? 'on' : ''}" style="left:${pos(p.tick.dep)}"></i>`
       : `<u class="band" data-n="${p.band.n}" style="left:${pos(p.band.from)};width:${(at(p.band.to)-at(p.band.from)).toFixed(2)}%"></u>`
         + (p.band.on === undefined ? '' : `<i class="on" data-band style="left:${pos(p.band.on)}"></i>`)).join('')
-      + (v.tomorrow ? '' : nowLine(now.min));
+      + (v.tomorrow ? '' : nowLine(now.min, v.knob));
     const html = board(v, state.dir==='casa', narrow.matches).join('');
     cur = v.trip;
     // the notices of the board's regional lines: a stamp on a desktop's ticket; a blank one when nobody could read them
@@ -101,7 +116,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
     const turn = said !== null && said !== v.key;
     if(turn) boardDraw.reset();
     if(boardDraw.draw(html)){
-      if(turn && !reduce) byId('dep').classList.add('swap');
+      departures.turn();
       const rec = byId('board').querySelector<HTMLElement>('.rec'); if(rec) laid.observe(rec);
       // a phone's sentence in one line (nota.ts), and again whenever its width changes (the screen, the fonts)
       const nota = byId('board').querySelector<HTMLElement>('.nota'); if(nota){ fitNote(nota); noted.observe(nota); }
@@ -159,9 +174,9 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   function openDies(){
     const now = madridNow();
     dies.innerHTML = `<div class="sheet"><div class="pp" style="--cut:${rag(17)}"><button type="button" class="x" aria-label="Tancar">✕</button>`
-      + `${calendar(now.date, pickable(now, state), seen || null)}</div></div>`;
+      + `${calendar(now.date, pickable(now, state), seen || now.date)}</div></div>`;
     dies.showModal();
-    (dies.querySelector<HTMLElement>('.dd[aria-current="true"]') ?? dies.querySelector<HTMLElement>('.dd[data-day]:not(.avui)') ?? dies.querySelector<HTMLElement>('.dd.avui'))?.focus();
+    ((seen ? dies.querySelector<HTMLElement>('.dd[aria-current="true"]') : null) ?? dies.querySelector<HTMLElement>('.dd[data-day]:not(.avui)') ?? dies.querySelector<HTMLElement>('.dd.avui'))?.focus();
   }
   closesSoftly(dies);
   dies.addEventListener('click', e => {
@@ -212,7 +227,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   byId('board').addEventListener('click', e=>{
     const b = (e.target as Element).closest<HTMLElement>('.tt, button.big'); if(!b) return;
     if(b.matches('.tt')) pick({ kind: 'trip', minute: +b.dataset.m!, ave: 'ave' in b.dataset, day: b.dataset.d! });
-    if(narrow.matches){ if(cur) detail.open(cur); }
+    if(narrow.matches){ if(cur && b.matches('.big')) detail.open(cur); }
     else tIn.focus({preventScroll:true});
   });
   narrow.addEventListener('change', ()=>{ boardDraw.reset(); render(); });
@@ -253,7 +268,7 @@ export function setupTimetable({ world, table, scenery, weather, avisos, retards
   const routeDraw = redrawer(find('#tickets .route'), f => '.' + f.className.split(' ').join('.'));
   // on a phone the days and «Compra» head the board, like a platform's board (Àlex 19-10, P2 on one line): the window
   // keeps its height; on a desktop the pad hangs over the ruler and «Compra» stands over the highlighted time
-  const placeDays = () => { if(narrow.matches) byId('cap').append(days, talonsEl); else { find('.rulerHead').prepend(days); find('.rulerHead').append(talonsEl); } };
+  const placeDays = () => { if(narrow.matches) byId('cap').append(days, talonsEl); else find('.sortides').append(days, talonsEl); };
   placeDays(); narrow.addEventListener('change', placeDays);
   const detail = setupDetail(), notice = setupNotice();
   const chooser = setupChooser(

@@ -19,10 +19,10 @@ const MONTH = ['GEN','FEB','MAR','ABR','MAI','JUN','JUL','AGO','SET','OCT','NOV'
 const MONTHS = ['GENER','FEBRER','MARÇ','ABRIL','MAIG','JUNY','JULIOL','AGOST','SETEMBRE','OCTUBRE','NOVEMBRE','DESEMBRE'];
 
 // any word the machine knows, one 5×7 cell and a gap per letter; the colour is the ink's
-export function dotText(text: string, ink = '#3A2D3A'): string {
+export function dotText(text: string, ink = '#2E2230'): string {
   let dots = '';
   [...text].forEach((ch, k) => [...(GLYPH[ch] ?? GLYPH[' '])].forEach((on, i) => {
-    if(on === '1') dots += `<circle cx="${k * 6 + i % 5 + .5}" cy="${Math.floor(i / 5) + .5}" r=".42"/>`;
+    if(on === '1') dots += `<circle cx="${k * 6 + i % 5 + .5}" cy="${Math.floor(i / 5) + .5}" r=".55"/>`;
   }));
   return `<svg viewBox="0 0 ${text.length * 6 - 1} 7" data-t="${text}" aria-hidden="true"><g fill="${ink}">${dots}</g></svg>`;
 }

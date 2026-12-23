@@ -103,3 +103,9 @@ test('on a desktop the stubs print their train and their alarm in dots, over the
   assert.equal(words(html), 'Compra Recorda');
   assert.doesNotMatch(talons(s, true), /data-t=/);
 });
+
+// FGC's trains are not Renfe's to sell, but the calendar takes any train (23-12: «Recorda» had gone with «Compra»)
+test('a train with nothing to buy still offers the calendar on a desktop', () => {
+  const s = { ...train(at('2026-10-01', '09:30', HOME)), buy: '' };
+  assert.equal(words(talons(s, false)), 'Recorda');
+});

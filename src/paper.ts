@@ -30,6 +30,13 @@ export function torn(seed: number, d = .32){
   return `polygon(${pts.join(',')})`;
 }
 
+// a sheet torn only along its top, the rest straight: the train's ticket on a phone, whose foot is the screen's
+export function tornTop(seed: number, d = .3){
+  const r = rnd(seed), pts: string[] = [], n = 26;
+  for(let i=0;i<=n;i++) pts.push(`${(i/n*100).toFixed(2)}% ${(r()*d).toFixed(3)}rem`);
+  return `polygon(${pts.join(',')},100% 100%,0 100%)`;
+}
+
 // a stub torn off its ticket along the perforation (Àlex 06-11, option B): the right side straight, where the notch
 // is, and the left torn by hand, up to `d` rem in, its fibres showing
 export function tear(seed: number, d = .34){

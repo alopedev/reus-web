@@ -23,8 +23,16 @@ export function fitNote(nota: HTMLElement | null){
   const parts = [...nota.querySelectorAll<HTMLElement>('[data-p]')], seps = [...nota.querySelectorAll<HTMLElement>('.sep')];
   if(!parts.length) return;
   for(const e of [...parts, ...seps]) e.hidden = false;
+  const wide = parts.map(p => p.getBoundingClientRect().width), prio = parts.map(p => Number(p.dataset.p));
+  // the place under the arrival is taken by the station or the next train (board.ts), and the sentence stops before it;
+  // the next train gives way before a countdown does (a phone 320 px wide, two hours ahead)
+  const row = nota.parentElement!, seg = nota.closest('.board')?.querySelector<HTMLElement>('.seg');
+  const side = row.querySelector<HTMLElement>('.lloc') ?? seg;
+  if(seg) seg.hidden = false;
+  row.style.setProperty('--seg', side ? `${side.getBoundingClientRect().width + 10}px` : '0px');
+  if(seg && wide.reduce((w, x, i) => prio[i] < 3 ? w + x : w, 0) > nota.clientWidth){ seg.hidden = true; row.style.setProperty('--seg', '0px'); }
   const room = nota.clientWidth, sep = seps[0]?.getBoundingClientRect().width ?? 0;
-  const keep = fit(parts.map(p => p.getBoundingClientRect().width), parts.map(p => Number(p.dataset.p)), sep, room);
+  const keep = fit(wide, prio, sep, room);
   parts.forEach((p, i) => { p.hidden = !keep.includes(i); });
   // a dot only between two pieces left
   seps.forEach((s, i) => { s.hidden = !keep.includes(i) || !keep.some(k => k > i); });

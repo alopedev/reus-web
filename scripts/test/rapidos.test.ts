@@ -50,8 +50,8 @@ test('Figueres: the fast trains call at Figueres-Vilafant, and the board says so
   assert.deepEqual(ab.map(t => t[2]), ['03092']);
   assert.equal(r.some(t => t[3] === 'AV'), false);
   const s = at(view(FIGUERES, 'casa', 400, true));
-  const row = text(board(s, true, false)[0]);   // with its route on a desktop: Girona, between Sants and Vilafant
-  assert.equal(row.startsWith('AV 06:40 el pròxim'), true, row);
+  const row = text(board(s, true, false)[0].split('<span class="rec')[0]);   // before its route: Girona, between Sants and Vilafant
+  assert.equal(row.startsWith('AV 06:40 surt, en 40 min'), true, row);
   assert.equal(row.endsWith('→ 07:38 fins a Figueres-Vilafant'), true, row);
   assert.equal(s.trip.ave, 'Aquest tren no arriba a Figueres: baixa a Figueres-Vilafant.');
   const home = at(view(FIGUERES, 'bcn', 473, true));
@@ -61,7 +61,7 @@ test('Figueres: the fast trains call at Figueres-Vilafant, and the board says so
 
 test('Reus keeps Camp de Tarragona, now under the «AV» pill', () => {
   const s = at(view(REUS, 'bcn', 1337, true));
-  assert.equal(text(board(s, false, false)[0]), 'AV 22:17 el pròxim → 22:59 des de Camp de Tarragona');
+  assert.equal(text(board(s, false, false)[0]), 'AV 22:17 surt, en 16 h 17 min → 22:59 des de Camp de Tarragona');
   assert.equal(s.trip.ave, 'Aquest tren no surt de Reus: surt de Camp de Tarragona.');
 });
 

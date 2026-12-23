@@ -17,11 +17,13 @@ void main(){
   float d = min(min(q.x - Lx, Rx - q.x), min(q.y - tbl.x, tbl.y - q.y));
   vec3 col; float edge = 0., order;
   if(d > 0.){
-    // laminate: wood grain running along the table, lit from the window side
-    float g = fbm(vec2(q.x*.0022, q.y*.05) + 7.);
-    float lines = .5 + .5*sin(q.y*.11 + g*10.);
-    col = wood*1.45 * (.86 + .26*g) * (.93 + .1*lines);
-    col = mix(col, col*1.12 + hor*.1, (1. - smoothstep(tbl.x, tbl.x + 300., q.y))*.7);
+    // walnut laminate: boards of long figure running along the table, with pores drawn fine between them
+    // (23-12: the coarse grain read as felt, and the light on it left the text at 2:1)
+    float g = fbm(vec2(q.x*.0016, q.y*.021) + 7.);
+    float rings = .5 + .5*sin((q.y*.05 + g*9.)*2.4);
+    float pores = noise(vec2(px.x*.012, px.y*1.15)) * noise(vec2(px.x*.045 + 9., px.y*.6));
+    col = wood * mix(vec3(.98, 1., 1.02), vec3(1.34, 1.34, 1.32), g) * (.88 + .16*rings) * (1.05 - .34*smoothstep(.3, .75, pores));
+    col = mix(col, col*1.1 + hor*.035, (1. - smoothstep(tbl.x, tbl.x + 300., q.y))*.7);
     col *= .9 + .1*smoothstep(0., 70., d);
     // the two hinge plates where the table meets the wall
     float b1 = sdBox(q - vec2(brk.x, tbl.x + 12.), vec2(26., 8.), 3.), b2 = sdBox(q - vec2(brk.y, tbl.x + 12.), vec2(26., 8.), 3.);
@@ -38,23 +40,25 @@ void main(){
     order = .55;
   } else if(q.y < tbl.x){
     // the wall under the window, and the bottom of the window with the fields going past
-    col = wallB;
-    col = mix(col, wood*1.1, ring(q.y - (tbl.x - 6.), 3.));
+    // (the carriage of the hero, 23-12: cream panels, the black rubber of the window, navy seats)
+    col = mix(wallB, wallA, .55);
+    col = mix(col, wallB*.7, ring(q.y - (tbl.x - 6.), 3.));
     if(q.x > win.x && q.x < win.y && q.y < win.w){
       if(q.y < win.z - 3.) col = mix(vec3(.62,.64,.40), vec3(.80,.65,.40), fbm(vec2(q.x*.012, q.y*.08))) * (.8 + .25*hor);
-      else col = wood*1.15;
+      else col = vec3(.09,.085,.09);
       edge += ring(q.y - win.z, 1.5)*.8 + ring(q.y - win.w, 1.5)*.6;
     }
     edge += ring(q.x - win.x, 1.5)*step(q.y, win.w) + ring(q.x - win.y, 1.5)*step(q.y, win.w);
     order = .05 + (fbm(q*.006) - .5)*.2;
   } else {
+    vec3 navy = vec3(.23,.29,.39)*(.3 + 3.*seat.g);
     // the seats either side and the dark under the table
-    col = q.y > tbl.y ? seat*.75 : wallB*.8;
+    col = q.y > tbl.y ? navy*.34 : mix(wallB, wallA, .3)*.8;
     if(seats > .5){
       float side = min(q.x, R.x - q.x);
       float sdS = sdBox(vec2(side, q.y) - vec2((Lx - 16.)*.5, tbl.x + 520.), vec2((Lx - 16.)*.5, 420.), 60.);
       float sm = 1. - smoothstep(0., 2., sdS);
-      col = mix(col, seat*(.8 + .35*smoothstep(tbl.x + 100., tbl.x + 500., q.y)), sm);
+      col = mix(col, navy*(.8 + .35*smoothstep(tbl.x + 100., tbl.x + 500., q.y)), sm);
       edge += ring(sdS, 1.8)*.6;
     }
     order = .7 + (fbm(q*.005) - .5)*.2;
@@ -65,7 +69,7 @@ void main(){
   float front = wet*(1. - wet)*4.;
   vec3 A = 1. - col;
   A *= .86 + .3*fbm(uv*vec2(3.5, 2.5)*vec2(R.x/R.y, 1.) + 11.);
-  A *= 1. + (noise(px*.55) - .5)*.22*smoothstep(.1, .6, dot(A, vec3(.333)));
+  A *= 1. + (noise(px*.9) - .5)*.09*smoothstep(.1, .6, dot(A, vec3(.333)));
   A *= 1. + edge*.4;
   A *= mix(.25, 1., wet) * (1. + front*.9) * step(.001, wet + front);
   vec3 paper = vec3(.94, .93, .90) * (.965 + .06*fbm(px*.07));

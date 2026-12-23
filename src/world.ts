@@ -29,6 +29,7 @@ export interface World {
 
 // the landscape through the window: a 3D scene rendered to a target, then painted in watercolor by the post
 // pass, which also paints the carriage wall around the window. Returns null without WebGL
+const CELLS = 16;   // the departures' board: four digits, two times a trip, two trips (watercolor.frag, cel)
 export function build3D(): World | null {
   const canvas = document.createElement('canvas'); canvas.id='gl'; canvas.setAttribute('aria-hidden','true');
   let renderer: WebGLRenderer;
@@ -65,7 +66,7 @@ export function build3D(): World | null {
       skyTop:{value:new Vector3()}, skyHor:{value:new Vector3()}, sunCol:{value:new Vector3()}, sunPos:{value:new Vector2()}, sunA:{value:.85},
       aspect:{value:1}, waspect:{value:1}, hor:{value:.42}, win:{value:new Vector4(.2,.3,.8,.8)}, wrad:{value:.04}, seats:{value:1},
       wallA:{value:new Vector3()}, wallB:{value:new Vector3()}, wood:{value:new Vector3()}, seat:{value:new Vector3()},
-      foldY:{value:0}, shade:{value:0}, wx:{value:0}, brd:{value:new Vector4(0,0,0,0)}, txt:{value:[0,1,2,3,4].map(() => new Vector4(0,0,0,0))}, washAll:{value:0},
+      foldY:{value:0}, shade:{value:0}, wx:{value:0}, brd:{value:new Vector4(0,0,0,0)}, dep:{value:new Vector4(0,0,0,0)}, cel:{value:Array.from({length:CELLS}, () => new Vector4(0,0,0,0))}, txt:{value:[0,1,2,3,4].map(() => new Vector4(0,0,0,0))}, washAll:{value:0},
       tRoom:{value:null as unknown}, tRoomP:{value:null as unknown}, tPaper:{value:null as unknown}, overWin:{value:0},
       tDir:{value:dirRT.texture}, flowOff:{value:0}, fpx:{value:1}, flowP:{value:L},
       tPoster:{value:null as unknown}, posterOn:{value:0}, tWipe:{value:null as unknown}, vaho:{value:0}, aliento:{value:0}, still:{value:0} },
@@ -79,7 +80,12 @@ export function build3D(): World | null {
   const vh = reduce ? null : createVaho(); if(vh){ U.tWipe.value = vh.tex; U.vaho.value = 1; }
   // the pencil sketch the page opens on (index.html, Àlex 08-11, idea 5 B) stays under the paint until it reaches it
   const poster = document.documentElement.dataset.poster;
-  if(poster) new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; });
+  // until it arrives the page's own background shows it (the canvas over it was bare paper: sketch, blank, sketch, 23-12)
+  if(poster){
+    const show = () => { canvas.style.visibility = ''; };
+    canvas.style.visibility = 'hidden'; setTimeout(show, 4000);
+    new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; requestAnimationFrame(() => requestAnimationFrame(show)); }, undefined, show);
+  }
   // the carriage round the window, built in 3D and painted with brush strokes (room.ts)
   const room = createRoom(renderer);
   U.tRoom.value = room.raw.texture; U.tRoomP.value = room.painted.texture; U.tPaper.value = room.paper.texture;
@@ -122,7 +128,7 @@ export function build3D(): World | null {
     // where small text sits on the wall (the subtitle, the board's rows, the phone's day tabs, the ruler's hours): the shader keeps the
     // sunlit paint behind it from going pale, so the cream letters still read (Àlex 08-11: the sun's white patch hid
     // «el pròxim» and the subtitle in the afternoon). Measured without the texts' own entrance rise
-    const rise = [...document.querySelectorAll<HTMLElement>('.top, .info, .tauler')].map(e => [e, e.style.transform, e.style.transition] as const);
+    const rise = [...document.querySelectorAll<HTMLElement>('.top, .info, .tauler, .sortides')].map(e => [e, e.style.transform, e.style.transition] as const);
     rise.forEach(([e]) => { e.style.transition = 'none'; e.style.transform = 'none'; });
     // the name's board is painted on the wall too (.pintada in hero.css), where it rests: while the texts come in, the
     // board cancels their rise with a transform of its own, but only once #hero is .pintada. Measured with neither
@@ -130,8 +136,13 @@ export function build3D(): World | null {
     // stayed 6 px off the letters)
     const b = document.querySelector('.tauler')?.getBoundingClientRect();
     if(b) U.brd.value.set(b.left/cw, 1-b.bottom/ch, b.right/cw, 1-b.top/ch);
+    // the departures' board and its cells the same way (23-12)
+    const uvBox = (v: Vector4, r: DOMRect | undefined) => r && r.width ? v.set(r.left/cw, 1-r.bottom/ch, r.right/cw, 1-r.top/ch) : v.set(0, 0, 0, 0);
+    uvBox(U.dep.value, document.querySelector('#sortides')?.getBoundingClientRect());
+    const cells = [...document.querySelectorAll('.plafo .cells i')].map(c => c.getBoundingClientRect()).filter(c => c.width > 0);
+    U.cel.value.forEach((v: Vector4, i: number) => uvBox(v, cells[i]));
     const across = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };   // the subtitle's own words: its box runs on past them
-    const texts = [...document.querySelectorAll('.sub, #cap, #board .trip, .hours')].map(e => e.className === 'sub' ? across(e) : e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
+    const texts = [...document.querySelectorAll('.sub, #cap, .hours')].map(e => e.className === 'sub' ? across(e) : e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
     rise.forEach(([e, t]) => { e.style.transform = t; }); void hero.offsetWidth; rise.forEach(([e, , tr]) => { e.style.transition = tr; });
     U.seats.value = (cw/ch > 1.15 && r.left > cw*.12) ? 1 : 0;
     U.txt.value.forEach((v: Vector4, i: number) => { const t = texts[i]; if(!t) return void v.set(0, 0, 0, 0);
@@ -146,12 +157,12 @@ export function build3D(): World | null {
     const wa = r.width/Math.max(1,r.height); U.waspect.value = wa;
     // the wall is painted again only if it changed: a resize that leaves the screen, the window and the board as they
     // were (the arrows' own, a toolbar's, a ResizeObserver's) would cost a whole watercolour pass for nothing (30-10)
-    const was = wall; wall = JSON.stringify([W, H, U.win.value.toArray(), U.wrad.value, U.brd.value.toArray(), U.txt.value.map((v: Vector4) => v.toArray().map(n => Math.round(n*400))), U.seats.value, rw, rh]);
+    const was = wall; wall = JSON.stringify([W, H, U.win.value.toArray(), U.wrad.value, U.brd.value.toArray(), U.dep.value.toArray(), U.cel.value.map((v: Vector4) => v.toArray()), U.txt.value.map((v: Vector4) => v.toArray().map(n => Math.round(n*400))), U.seats.value, rw, rh]);
     if(wall !== was){
       wallKept = wetKept = false;
       // a wide screen has a bay of seats either side of the window; a phone (or any screen with no room at the
       // sides) our seat alone, close up over the window's lower-left corner (carriage.ts)
-      room.layout(W/H, {x:U.win.value.x, y:U.win.value.y, z:U.win.value.z, w:U.win.value.w}, U.wrad.value, U.seats.value > .5);
+      room.layout(W/H, {x:U.win.value.x, y:U.win.value.y, z:U.win.value.z, w:U.win.value.w}, U.wrad.value, U.seats.value > .5, (U.dep.value.z - U.dep.value.x)/2*W/H);
       U.overWin.value = U.seats.value > .5 ? 0 : 1;
       if(lit) room.render(FW, FH);
     }
@@ -266,7 +277,7 @@ export function build3D(): World | null {
     const dpr = devicePixelRatio || 1, out = document.createElement('canvas');
     out.width = Math.max(1, Math.round(r.width*dpr)); out.height = Math.max(1, Math.round(r.height*dpr));
     const ctx = out.getContext('2d'); if(!ctx) return null;
-    paint();
+    paint(); washed = true;   // with the latest wash: a turn that starts as the flaps do is not painted twice
     const k = canvas.width / innerWidth;
     ctx.drawImage(canvas, r.left*k, r.top*k, r.width*k, r.height*k, 0, 0, out.width, out.height);
     return out;

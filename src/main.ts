@@ -8,6 +8,7 @@ import { build3D, type World } from './world';
 import { createTable } from './table';
 import { createScenery } from './scenery';
 import { createFlaps } from './flaps';
+import { createDepartures } from './departures';
 import { setupTimetable } from './timetable';
 import { setupShelf, dropped, hingeAt } from './shelf';
 import { pair, state } from './letters';
@@ -34,14 +35,15 @@ const world = build3D();
 if(!world) delete document.documentElement.dataset.poster;   // the sketch stays only under the paint (index.html)
 const table = createTable();
 const flaps = createFlaps(world ? r => world.snap(r) : undefined);
-const scenery = createScenery(world, flaps.play);
+const departures = createDepartures(world ? r => world.snap(r) : undefined, world ? world.walls : undefined);
+const scenery = createScenery(world, () => { flaps.play(); departures.play(); });
 // the weather at home: the window repaints when it changes (also the still frame of reduced motion, or paused)
 const weather = createWeather(w => { if(!world) return; world.setWeather(w); scenery.still(); });
 // the lines' notices: the board redraws its stamp when what is known changes
 const avisos = createAvisos(() => render());
 // the live delay of the train shown (Renfe's real-time feed): the board redraws when what is known changes
 const retards = createRetards(() => render());
-const { render } = setupTimetable({ world, table, scenery, weather, avisos, retards });
+const { render } = setupTimetable({ world, table, scenery, weather, avisos, retards, departures });
 render();
 // the window's size depends on the tickets and the fonts: measure it again once they are in, and repaint the still
 // frame too (reduced motion, or paused), which otherwise keeps the window where it was first painted

@@ -7,6 +7,7 @@ Needs fonttools and brotli (pip install fonttools brotli). Run it after a new le
 python3 scripts/fuentes.py"""
 import pathlib
 from fontTools import subset
+from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -45,6 +46,23 @@ def main():
         drawn = TTFont(out / name).getBestCmap()
         print(f"{name}: {(modules / source).stat().st_size / 1000:.1f} → {(out / name).stat().st_size / 1000:.1f} kB")
         print(f"  unicode-range: {unicode_range(drawn)};")
+    figures()
+
+def figures():
+    """The board's figures (Young Serif's lining ones, `lnum`) as outlines: a canvas cannot ask a font for them, and the
+    flaps that turn must be the page's own digits (src/departures.ts)"""
+    font = TTFont(out / "young-serif-catala.woff2"); cmap, glyphs = font.getBestCmap(), font.getGlyphSet()
+    gsub = font["GSUB"].table; lining = {}
+    for record in gsub.FeatureList.FeatureRecord:
+        if record.FeatureTag != "lnum": continue
+        for i in record.Feature.LookupListIndex:
+            for table in gsub.LookupList.Lookup[i].SubTable: lining.update(getattr(getattr(table, "ExtSubTable", table), "mapping", {}))
+    rows = []
+    for d in "0123456789":
+        name = cmap[ord(d)]; name = lining.get(name, name); pen = SVGPathPen(glyphs, ntos=lambda v: str(round(v))); glyphs[name].draw(pen)
+        rows.append(f"  '{d}': [{glyphs[name].width}, '{pen.getCommands()}'],")
+    (root / "src/xifres.ts").write_text("// written by scripts/fuentes.py: Young Serif's lining figures, each its advance and its outline, y up\n"
+        f"export const UPM = {font['head'].unitsPerEm};\nexport const FIGURES: Record<string, [number, string]> = {{\n" + "\n".join(rows) + "\n};\n")
 
 if __name__ == "__main__":
     main()

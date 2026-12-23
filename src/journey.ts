@@ -10,7 +10,7 @@ import { esc } from './html';
 // the trip already gone; Àlex 10-10, option A, and only on its way). For the eye only: the screen reader already
 // hears the train in #aviso
 export function journey(stops: [stop: string, arr: number][] | null, dep: number, arr: number, now: number | null = null, bus: Bus | null = null): string {
-  if(!stops || !stops.length || arr <= dep) return '';
+  if(!stops || arr <= dep) return '';   // no stops on the way (a fast train): the line bare
   const at = (m: number) => ((m - dep) / (arr - dep) * 100).toFixed(2) + '%';
   if(bus) return byBus(bus, dep, arr);
   const wagon = now == null ? '' : `<span class="vago" style="left:${(now * 100).toFixed(2)}%">${WAGON}</span>`;

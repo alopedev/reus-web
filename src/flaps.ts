@@ -1,6 +1,7 @@
 import { find } from './dom';
 import { reduce, state } from './state';
 import { NET } from './time';
+import { baseline, drawFlap } from './flap';
 
 // The name is a split-flap board (Solari type), like the ones that used to announce the trains: eight cells
 // painted in CSS (.tauler), and h1.brand's letters, one per cell. When the hero comes in, the board still shows
@@ -13,7 +14,7 @@ import { NET } from './time';
 
 const DRUM = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const START = 250, STAGGER = 90, STEP = 62;   // ms: the first cell's wait, the delay from cell to cell, one flap
-const TOP = '#2E2924', BOTTOM = '#24201D', HINGE = '#0E0C0B', INK = '#F1EADC';   // the same colours as hero.css
+const INK = '#F1EADC';
 
 // what the board was showing: the chosen town, in capitals, without accents, centred in the cells; a long name
 // keeps its first word (Vilanova i la Geltrú → VILANOVA), cut to the cells if it is still too long
@@ -31,12 +32,6 @@ function flapsOf(from: string, to: string): string[] {
   for(let k = a; k !== b; k = (k + 1) % DRUM.length) seq.push(DRUM[k]);
   seq.push(DRUM[b]);
   return seq;
-}
-
-// CanvasRenderingContext2D.roundRect only exists from Safari 16: this one draws the same with arcTo
-function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number){
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
 export function createFlaps(paint?: (r: DOMRect) => HTMLCanvasElement | null): { play(): void } {
@@ -70,38 +65,13 @@ export function createFlaps(paint?: (r: DOMRect) => HTMLCanvasElement | null): {
       const cs = getComputedStyle(brand), fs = parseFloat(cs.fontSize);
       ctx!.font = `400 ${fs}px ${cs.fontFamily}`;
       ctx!.textAlign = 'center'; ctx!.textBaseline = 'alphabetic';
-      // the baseline the h1 letters sit on: the line box centres the font's ascent + descent in the cell
-      const m = ctx!.measureText('H');
-      const asc = m.fontBoundingBoxAscent ?? fs * .9, desc = m.fontBoundingBoxDescent ?? fs * .25;
-      const radius = fs * .065;
       cells.forEach((c, i) => {
         const b = c.getBoundingClientRect();
         const x = (b.left - cr.left) * z, y = (b.top - cr.top) * z, w = b.width * z, h = b.height * z;
-        const base = y + (h - asc - desc) / 2 + asc;
         const seq = seqs[i], n = (t - (START + i * STAGGER)) / STEP;
         const k = Math.max(0, Math.min(seq.length - 1, Math.floor(n))), turning = n > 0 && k < seq.length - 1;
         const cur = seq[k], next = turning ? seq[k + 1] : cur, p = turning ? n - k : 0;
-        const half = (chr: string, top: boolean, scale: number) => {
-          const hy = y + h / 2;
-          ctx!.save();
-          ctx!.translate(0, hy); ctx!.scale(1, scale); ctx!.translate(0, -hy);
-          ctx!.beginPath(); ctx!.rect(x, top ? y : hy, w, h / 2); ctx!.clip();
-          if(bg) ctx!.drawImage(bg, x * bg.width / W, y * bg.height / H, w * bg.width / W, h * bg.height / H, x, y, w, h);
-          else { ctx!.fillStyle = top ? TOP : BOTTOM; ctx!.fillRect(x, y, w, h); }
-          if(scale < .999){ ctx!.fillStyle = `rgba(0,0,0,${((1 - scale) * .45).toFixed(3)})`; ctx!.fillRect(x, y, w, h); }
-          ctx!.fillStyle = INK; ctx!.fillText(chr, x + w / 2, base);
-          ctx!.restore();
-        };
-        ctx!.save();
-        ctx!.beginPath(); rounded(ctx!, x, y, w, h, radius); ctx!.clip();
-        half(next, true, 1);                        // behind: the top of the next letter
-        half(cur, false, 1);                        // behind: the bottom of the current one
-        if(p > 0){
-          if(p < .5) half(cur, true, 1 - p * 2);    // the falling flap, first its front
-          else half(next, false, p * 2 - 1);        // then its back, landing under the hinge
-        }
-        ctx!.restore();
-        if(!bg){ ctx!.fillStyle = HINGE; ctx!.fillRect(x, y + h / 2 - fs * .01, w, fs * .02); }   // the painted one has its own
+        drawFlap(ctx!, { x, y, w, h, base: baseline(ctx!, fs, y, h + fs*.09), radius: fs*.065, hinge: fs*.028, ink: INK }, cur, next, p, bg && { cv: bg, w: W, h: H });
       });
     }
     const end = Math.max(...seqs.map((s, i) => START + i * STAGGER + STEP * s.length)) + 40;
