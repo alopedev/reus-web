@@ -118,6 +118,9 @@ async def settle(page):
     await page.wait_for_timeout(500)
 
 # «Com llegir-la» (Àlex 11-10, option C): what each piece of the hero means, in the words of both phone and desktop
+# how long a page may take to paint its table: the browser gets to it after the wall, and in software the wall holds the page
+# for 3 s on a free machine and once for more than 12 on a CI runner (23-12, the same as on main)
+PAINTED_MS = 40000
 LEAFLET = ["L’hora del tren que ve. En taronja, si va amb retard.",
            "Toca el poble o l’estació per canviar-los; les fletxes giren el sentit.",
            "El dia, amb la seva llum: cada ratlla, un tren. Arrossega i tria.",
@@ -164,7 +167,7 @@ async def check_shelf(page, name):
     if lf["drawing"] or lf["keys"] != len(LEAFLET) or lf["words"] != LEAFLET:
         errs.append(f"the leaflet should be the legend of the hero's pieces ({lf['keys']} keys, drawing: {lf['drawing']}): {lf['words']}")
     try:
-        await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         px = await page.evaluate("""(() => { const c = document.getElementById('lienzo'), g = c.getContext('webgl'), p = new Uint8Array(4);
           g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return p[0] + p[1] + p[2]; })()""")
         if px > 600: errs.append("the table is still bare paper")
@@ -882,7 +885,7 @@ async def check_things_clear(browser):
         page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce")
         await page.goto(page_url); await page.evaluate("document.fonts.ready")
         await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted"); await page.close(); continue
         await page.wait_for_timeout(500); await table_sized(page)
         seen = await page.evaluate(THINGS_AND_TEXT); await page.close()
@@ -902,7 +905,7 @@ async def check_table_follows(browser):
         page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce")
         await page.goto(page_url); await page.evaluate("document.fonts.ready")
         await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted"); await page.close(); continue
         await page.wait_for_timeout(500)
         before = await page.evaluate(TABLE_STATE)
@@ -1235,7 +1238,7 @@ async def check_table_at_load(browser):
         page = await open_page(browser, viewport={"width": w, "height": h})
         await page.add_init_script(COUNT_TABLE_DRAWS)
         await page.goto(page_url)
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted at load"); await page.close(); continue
         await page.wait_for_timeout(5000)   # past the 3.4 s an animated paint-in would take
         draws, y = await page.evaluate("[window.__mesaDraws, scrollY]")
@@ -1518,7 +1521,7 @@ async def check_parity(browser):
         await page.goto(parity_url); await page.evaluate("document.fonts.ready"); await page.wait_for_timeout(2500)
         if table:
             await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-            try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+            try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
             except Exception: errs.append(f"{name}: the table never gets painted")
             await page.wait_for_timeout(1500)
         shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB"); await page.close()
