@@ -1,5 +1,6 @@
 import type { LineNews, Notice } from './notice';
 import { createLive, type LiveOptions } from './live';
+import { patience } from './patience';
 
 // the lines' notices, as the Generalitat publishes them (09-10): api/avisos.ts reads its feeds, since the page cannot
 // (no CORS). Three states per line, never two: a notice, normal (checked at a time), or unknown. Unknown puts a
@@ -14,7 +15,7 @@ const FRESH = 2*60e3, WAIT = 6000, OLD = 30*60e3;   // an answer read more than 
 export type Ask = () => Promise<unknown>;
 const askFunction: Ask = async () => {
   try {
-    const res = await fetch('/api/avisos', { signal: AbortSignal.timeout(WAIT), cache: 'no-store' });
+    const res = await fetch('/api/avisos', { signal: patience(WAIT), cache: 'no-store' });
     return res.ok ? await res.json() : null;
   } catch { return null; }
 };

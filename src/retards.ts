@@ -3,6 +3,7 @@
 // early), cancelled, not in Renfe's feed (a train enters it only once it runs), or unknown (the function could not be
 // reached, or its answer is old). Unknown is never taken for «on time»
 import { createLive, type LiveOptions } from './live';
+import { patience } from './patience';
 import { NET, FAST, CATALUNYA, isFgc } from './time';
 
 export type Train = { estat: 'circula', retard: number, parada: string, andana?: string } | { estat: 'cancelat' };
@@ -19,7 +20,7 @@ const FRESH = 30e3, WAIT = 6000, OLD = 3*60e3;   // Renfe rewrites every 20 s an
 export type Ask = () => Promise<unknown>;
 const askFunction: Ask = async () => {
   try {
-    const res = await fetch('/api/retards', { signal: AbortSignal.timeout(WAIT), cache: 'no-store' });
+    const res = await fetch('/api/retards', { signal: patience(WAIT), cache: 'no-store' });
     return res.ok ? await res.json() : null;
   } catch { return null; }
 };
