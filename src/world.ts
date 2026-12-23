@@ -114,15 +114,17 @@ export function build3D(): World | null {
     const win = document.getElementById('win')!, r = win.getBoundingClientRect();
     U.win.value.set(r.left/cw, 1-r.bottom/ch, r.right/cw, 1-r.top/ch);
     U.wrad.value = parseFloat(getComputedStyle(win).borderTopLeftRadius)/ch;
-    // the name's board is painted on the wall too (.pintada in hero.css); its box at rest: while the texts come in,
-    // the board cancels their rise with a transform of its own, so it never moves on the wall
-    const b = document.querySelector('.tauler')?.getBoundingClientRect();
-    if(b) U.brd.value.set(b.left/cw, 1-b.bottom/ch, b.right/cw, 1-b.top/ch);
     // where small text sits on the wall (the subtitle, the board's rows, the phone's day tabs, the ruler's hours): the shader keeps the
     // sunlit paint behind it from going pale, so the cream letters still read (Àlex 08-11: the sun's white patch hid
     // «el pròxim» and the subtitle in the afternoon). Measured without the texts' own entrance rise
-    const rise = [...document.querySelectorAll<HTMLElement>('.top, .info')].map(e => [e, e.style.transform, e.style.transition] as const);
+    const rise = [...document.querySelectorAll<HTMLElement>('.top, .info, .tauler')].map(e => [e, e.style.transform, e.style.transition] as const);
     rise.forEach(([e]) => { e.style.transition = 'none'; e.style.transform = 'none'; });
+    // the name's board is painted on the wall too (.pintada in hero.css), where it rests: while the texts come in, the
+    // board cancels their rise with a transform of its own, but only once #hero is .pintada. Measured with neither
+    // (22-12: with the window painted in layers the first measure could land before .pintada, and the painted board
+    // stayed 6 px off the letters)
+    const b = document.querySelector('.tauler')?.getBoundingClientRect();
+    if(b) U.brd.value.set(b.left/cw, 1-b.bottom/ch, b.right/cw, 1-b.top/ch);
     const texts = [...document.querySelectorAll('.sub, #cap, #board .trip, .hours')].map(e => e.getBoundingClientRect()).filter(t => t.width > 0 && t.height > 0);
     rise.forEach(([e, t]) => { e.style.transform = t; }); void hero.offsetWidth; rise.forEach(([e, , tr]) => { e.style.transition = tr; });
     U.txt.value.forEach((v: Vector4, i: number) => { const t = texts[i]; if(t) v.set(t.left/cw, 1-t.bottom/ch, t.right/cw, 1-t.top/ch); else v.set(0, 0, 0, 0); });

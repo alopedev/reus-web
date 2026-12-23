@@ -828,7 +828,7 @@ TABLE_STATE = """(() => ({things: Object.fromEntries(['cafe', 'boli', 'rodalies'
 TABLE_SIZED = """(() => { const e = document.getElementById('escena'), c = document.getElementById('lienzo'), W = e.clientWidth, H = e.clientHeight,
   k = Math.min(1, Math.sqrt(1.3e6 / (W * H))); return c.width === Math.max(2, Math.round(W * k)) && c.height === Math.max(2, Math.round(H * k)); })()"""
 
-async def table_sized(page, timeout=10000):
+async def table_sized(page, timeout=40000):
     """Wait for the painted table to follow the scene: a new size waits for the ResizeObserver (next frame), the 200 ms
     debounce and the repaint, which on CI's software rendering can take longer than any fixed wait. On a timeout the
     caller's comparison reports the mismatch."""
@@ -1703,7 +1703,7 @@ async def check_weather(browser):
         await page.route("https://api.open-meteo.com/**", answer)
         await page.goto(page_url)
         # the answer comes after the first paint; give it time, then a frame to repaint the window
-        try: await page.wait_for_function(f"window.reus && window.reus.tiempo() === '{want}'", timeout=30000)
+        try: await page.wait_for_function(f"window.reus && window.reus.tiempo() === '{want}'", timeout=90000)
         except Exception: pass
         await page.wait_for_timeout(1500)
         got = await page.evaluate("window.reus.tiempo()")
@@ -3205,7 +3205,7 @@ async def check_town_ticket(page):
 # largest sizes on a slow CI runner (1000x1300, 1920x1080 and 2560x1440 timed out at 4 s on 32-minute runs, passed on a
 # 17-minute one; with the window painted in layers, 22-12, 15 s ran out too). The wait only costs time when the click
 # never becomes possible
-CLICK_MS = 30000
+CLICK_MS = 60000
 
 async def open_town(page, timeout=CLICK_MS):
     """Open the town selector from the ticket. Returns an error list ([] on success)."""
@@ -3946,7 +3946,7 @@ async def check_paper_motion(browser):
                 # on a slow runner the swap can hold the page's thread for seconds (in desktop it may move the window,
                 # and the carriage, 07-11, is repainted in software): wait for the two ends to start, not a fixed time
                 if motion != "reduce":
-                    try: await page.wait_for_function("window.__rec.filter(r => r.name === 'creua').length >= 2", timeout=10000)
+                    try: await page.wait_for_function("window.__rec.filter(r => r.name === 'creua').length >= 2", timeout=40000)
                     except Exception: pass
                 await page.wait_for_timeout(700)
                 cr = [r for r in await page.evaluate("window.__rec") if r["name"] == "creua"]
@@ -3964,13 +3964,13 @@ async def check_paper_motion(browser):
                 await tap_at(page, f".tk .end.{end}"); await page.wait_for_timeout(700)
                 await page.evaluate(REC)
                 for sel in steps:
-                    try: await page.wait_for_selector(sel, timeout=10000)
+                    try: await page.wait_for_selector(sel, timeout=40000)
                     except Exception: pass
                     if not await tap_at(page, sel): errs.append(f"{where}, picking from .end.{end}: no {sel} to press"); break
                     await page.wait_for_timeout(800)
                 # the stamp comes once the sheet has gone: on a slow runner, painted in software, it can take longer
                 # than the steps' own waits (seen in the CI on 04-11), so wait for the chooser to be closed first
-                try: await page.wait_for_function("!document.getElementById('selp').open", timeout=5000)
+                try: await page.wait_for_function("!document.getElementById('selp').open", timeout=20000)
                 except Exception: pass
                 await page.wait_for_timeout(600)
                 rec = await page.evaluate("window.__rec")
