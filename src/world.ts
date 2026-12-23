@@ -21,6 +21,7 @@ export interface World {
   snap(r: DOMRect): HTMLCanvasElement | null;              // a copy of the painting in that box of the viewport (flaps.ts)
   painted(): number;                                       // share of the canvas the last watercolour pass painted (check.py)
   walls(): number;                                         // how many times the whole wall has been painted (check.py)
+  landscapes(): number;                                    // how many times the landscape has been painted (check.py)
   carriage(): { over: number; gaps: number; seats: boolean }; // the 3D carriage: the window a seat covers, the wall missing (check.py)
   mist(): number | null;                                   // how much of the glass is wiped, null without mist (check.py)
 }
@@ -97,7 +98,7 @@ export function build3D(): World | null {
   const washMat = new ShaderMaterial({ uniforms:washU, vertexShader:post.vertexShader, fragmentShader:'#define WASH_PASS\n' + watercolorFrag });
   const washScene = new Scene(); washScene.add(new Mesh(new PlaneGeometry(2,2), washMat));
   // wallKept/wetKept: the wall is painted in kept/wet; dryFresh/wetFresh: their window holds the latest landscape
-  let wallKept = false, wetKept = false, dryFresh = false, wetFresh = false, share = 1, walls = 0;
+  let wallKept = false, wetKept = false, dryFresh = false, wetFresh = false, share = 1, walls = 0, scapes = 0, seen = '';
   // a phone's hero (phone.ts; held sideways too) has a small window: its landscape is painted twice as fine, since
   // the brush strokes are sized in the target's pixels and would read as pixels there
   const STACKED = matchMedia(PHONE);
@@ -195,9 +196,16 @@ export function build3D(): World | null {
     offset += dx;
     LU.off.value = ((offset % P) + P) % P; LU.tq.value = time;
     U.tq.value = time; U.reveal.value = reveal;
-    renderer.setRenderTarget(rt); renderer.render(landScene, flatCam);
-    renderer.setRenderTarget(dirRT); renderer.render(landDirScene, flatCam); U.flowOff.value = ((offset % L) + L) % L;
-    dryFresh = wetFresh = false;
+    // a still frame asked for again with nothing new in it (the minute's redraw, the arrows, a resize, the fonts) keeps
+    // the landscape as it is painted: coming in, the page painted it six times over, and with no graphics card a click
+    // waited behind them all (1000 × 1300, 23-12). With mist on the glass it is always painted: the mist moves alone
+    const key = [LU.off.value, time, lit, LU.wx.value, wall].join();
+    if(key !== seen || vh){
+      seen = key; scapes++;
+      renderer.setRenderTarget(rt); renderer.render(landScene, flatCam);
+      renderer.setRenderTarget(dirRT); renderer.render(landDirScene, flatCam); U.flowOff.value = ((offset % L) + L) % L;
+      dryFresh = wetFresh = false;
+    }
     paint();
     washed = true;
     if(timed && !sent){ sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
@@ -257,6 +265,6 @@ export function build3D(): World | null {
     ctx.drawImage(canvas, r.left*k, r.top*k, r.width*k, r.height*k, 0, 0, out.width, out.height);
     return out;
   }
-  return {frame, done, turning, setTime, resize, setWash, setWeather, grain: () => grain, snap, painted: () => share, walls: () => walls,
+  return {frame, done, turning, setTime, resize, setWash, setWeather, grain: () => grain, snap, painted: () => share, walls: () => walls, landscapes: () => scapes,
     carriage: () => ({ ...room.coverage(), seats: U.seats.value > .5 }), mist: () => vh ? vh.wiped() : null};
 }
