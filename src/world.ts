@@ -89,10 +89,12 @@ export function build3D(): World | null {
   // first thing on the screen, a flat dark page before the sketch (24-12)
   let tint = '';
   const back = () => { if(!canvas.style.visibility) document.body.style.backgroundColor = tint; };
+  const show = () => { if(!canvas.style.visibility) return; canvas.style.visibility = ''; back(); bare(); };
   if(poster){
-    const show = () => { canvas.style.visibility = ''; back(); bare(); };
-    canvas.style.visibility = 'hidden'; setTimeout(show, 4000);
-    new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; requestAnimationFrame(() => requestAnimationFrame(show)); }, undefined, show);
+    canvas.style.visibility = 'hidden';
+    // a copy that fails or is late is not waited for, but not replaced with bare paper either: the page's sketch stays
+    // until the paint covers the wall (frame, WALL), as a phone went sketch, blank, painting (24-12)
+    new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; requestAnimationFrame(() => requestAnimationFrame(show)); });
   }
   // the carriage round the window, built in 3D and painted with brush strokes (room.ts)
   const room = createRoom(renderer);
@@ -220,6 +222,8 @@ export function build3D(): World | null {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', top);
     return p.name;
   }
+  // the wall is all painted by this much of `reveal` (watercolor.frag), before the texts come in (scenery.ts, .75)
+  const WALL = .7;
   let offset = 0, washRaf = 0, washed = true;
   // timed: the graphics card says when this frame is out of it (done()), for the pace of the landscape (pace.ts)
   const gl = renderer.getContext() as WebGL2RenderingContext; let sent: WebGLSync | null = null;
@@ -246,6 +250,7 @@ export function build3D(): World | null {
     }
     paint();
     washed = true;
+    if(reveal >= WALL) show();
     if(!whole && reveal >= 1){ whole = true; bare(); }
     if(timed && !sent){ sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
   }
