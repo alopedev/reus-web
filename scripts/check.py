@@ -1048,12 +1048,10 @@ async def check_magnet(browser):
 async def check_sketch_first(browser):
     """The sketch is the first thing on the screen: while its picture is on its way the canvas stays out of sight, or
     the page showed the sketch, then bare paper, then the sketch again (seen on the published web, 23-12). A picture
-    that never arrives does not keep the painting away."""
+    that never arrives does not keep the painting away: the canvas comes once the paint covers the wall."""
     errs = []
     for lost in (False, True):
         page = await open_page(browser, viewport={"width": 390, "height": 726}, is_mobile=True, has_touch=True); sent = []
-        # the page gives the sketch 4 s and then paints without it: put off here, or on a slow runner it came first (23-12)
-        await page.add_init_script("(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 4000 ? 60000 : ms, ...a); })()")
         async def slow(route):
             await asyncio.sleep(4); sent.append(1)
             await (route.abort() if lost else route.continue_())
@@ -1062,11 +1060,28 @@ async def check_sketch_first(browser):
         for _ in range(60):
             seen = await page.evaluate("(() => { const c = document.getElementById('gl'); return c && window.reus?.pintura ? getComputedStyle(c).visibility : null; })()")
             if sent: break
-            if seen == "visible": errs.append("the canvas covers the page before the sketch has arrived"); break
+            if seen == "visible" and await page.evaluate("reus.pintura()") < .65: errs.append("the canvas covers the page before the sketch has arrived"); break
             await page.wait_for_timeout(100)
         try: await page.wait_for_function("getComputedStyle(document.getElementById('gl')).visibility === 'visible'", timeout=20000)
         except Exception: errs.append(f"the canvas never shows ({'the sketch lost' if lost else 'the sketch arrived'})")
         await page.close()
+    # the page has its sketch and the canvas's own copy of it fails, or is late: the canvas used to come over the sketch
+    # with bare paper, and the painting began again from nothing (filmed on the published web, 24-12)
+    # (the clock runs 8 times slower: in software the painting is over in a frame or two)
+    page = await open_page(browser, viewport={"width": 390, "height": 726}, is_mobile=True, has_touch=True)
+    await page.add_init_script(SLOW_TIME % 8)
+    await page.add_init_script("""(() => { const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {...d, set(v){ d.set.call(this, String(v).includes('/poster/') ? '/poster/none.webp' : v); }});
+      const at = () => { const c = document.getElementById('gl');
+        if(c && window.reus?.pintura && getComputedStyle(c).visibility === 'visible') window.__shown = reus.pintura(); else requestAnimationFrame(at); };
+      requestAnimationFrame(at); })()""")
+    await page.goto(page_url, wait_until="commit")
+    try:
+        await page.wait_for_function("window.__shown != null", timeout=60000)
+        shown = await page.evaluate("window.__shown")
+        if shown < .65: errs.append(f"without its copy of the sketch, the canvas covers the page's with bare paper: shown at {shown:.0%} of the painting")
+    except Exception: errs.append("the canvas never shows (without its copy of the sketch)")
+    await page.close()
     return errs
 
 async def check_opening(browser):
@@ -1140,13 +1155,14 @@ async def check_sketch(browser):
         def sketch_share(png):
             # the share of the wall (outside the window, below the name) that still shows the sketch: close to it
             # pixel for pixel, the sketch stretched to the screen as the page lays it
-            shot = Image.open(io.BytesIO(png)).convert("L")
-            ref = Image.open(root / "src" / "public" / poster.lstrip("/")).convert("L").resize(shot.size)
+            # in colour: at midday the cream boards are as light as the paper, and counted as sketch (17 %, 24-12)
+            shot = Image.open(io.BytesIO(png)).convert("RGB")
+            ref = Image.open(root / "src" / "public" / poster.lstrip("/")).convert("RGB").resize(shot.size)
             a, b = shot.load(), ref.load(); W, H = shot.size; n = sk = 0
             for y in range(int(H * .22), int(H * .95), 4):
                 for x in range(0, W, 4):
                     if win[0] - 8 <= x <= win[2] + 8 and win[1] - 8 <= y <= win[3] + 8: continue
-                    n += 1; sk += abs(a[x, y] - b[x, y]) < 24
+                    n += 1; sk += max(abs(p - q) for p, q in zip(a[x, y], b[x, y])) < 24
             return sk / max(1, n)
         png = await page.screenshot(); early = sketch_share(png)
         if os.environ.get("BOCETO_DUMP"): open(f"screenshots/boceto-{name}-{at:.2f}.png", "wb").write(png)
