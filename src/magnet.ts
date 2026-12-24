@@ -16,9 +16,10 @@ export function glide(from: number, to: number, ms: number): (t: number) => numb
 
 // whether a hand has just moved the page: up to ms after it, counted only while the page is free, as patience.ts does.
 // By the clock, a slow device busy painting for longer than that forgot the hand, and left the wall half turned (CI
-// 23-12). One timer, however many moves a finger sends
+// 23-12). And only while it draws: with the graphics card behind, the page is free but no frame comes, and the end of
+// the scroll comes with the frame (CI 24-12). One timer, however many moves a finger sends
 const TICK = 250;
-export function recentHand(ms: number, wait: (fn: () => void, ms: number) => void = (fn, d) => { setTimeout(fn, d); }): { moved(): void; recent(): boolean } {
+export function recentHand(ms: number, wait: (fn: () => void, ms: number) => void = (fn, d) => { setTimeout(() => requestAnimationFrame(fn), d); }): { moved(): void; recent(): boolean } {
   let left = 0, ticking = false;
   const tick = () => { if(--left > 0) wait(tick, TICK); else ticking = false; };
   return { moved(){ left = Math.ceil(ms/TICK); if(!ticking){ ticking = true; wait(tick, TICK); } }, recent: () => left > 0 };

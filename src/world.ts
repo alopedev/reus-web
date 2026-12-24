@@ -85,8 +85,12 @@ export function build3D(): World | null {
   // and it stays there until the painting is whole and on the screen: `bare` takes it off (24-12)
   let whole = false;
   const bare = () => { if(whole && !canvas.style.visibility) delete document.documentElement.dataset.poster; };
+  // the wall's own colour goes behind it all only once the sketch or the canvas covers it: on a slow line it was the
+  // first thing on the screen, a flat dark page before the sketch (24-12)
+  let tint = '';
+  const back = () => { if(!canvas.style.visibility) document.body.style.backgroundColor = tint; };
   if(poster){
-    const show = () => { canvas.style.visibility = ''; bare(); };
+    const show = () => { canvas.style.visibility = ''; back(); bare(); };
     canvas.style.visibility = 'hidden'; setTimeout(show, 4000);
     new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; requestAnimationFrame(() => requestAnimationFrame(show)); }, undefined, show);
   }
@@ -212,7 +216,7 @@ export function build3D(): World | null {
     // element with its own background would win, and a faded band of that colour came out darker); Safari 18 and
     // earlier from theme-color
     const top = `rgb(${p.wallA.map(v=>Math.round(v*.75*255)).join(',')})`;
-    document.body.style.backgroundColor = top;   // the colour alone: the sketch over it is still the page's picture (bare)
+    tint = top; back();   // the colour alone: the sketch over it is still the page's picture (bare)
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', top);
     return p.name;
   }

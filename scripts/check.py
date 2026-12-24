@@ -938,6 +938,16 @@ HINGE_LAG = """window.__hingeLag = [];
     if(off > 1) window.__hingeLag.push(off); };
   const tick = () => { setTimeout(look, 0); requestAnimationFrame(tick); }; requestAnimationFrame(tick);"""
 
+# __stall(ms): at the next end of a scroll, no frame for ms while the page stays free: the frame's callbacks and its scroll
+# events wait and then come together, as when the graphics card is behind
+STALL = """(() => { let armed = 0, held = null, ends = false; const raf = requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = f => held ? held.push(f) : raf(f);
+  window.__stall = ms => { armed = ms; };
+  for(const type of ['scroll', 'scrollend']) addEventListener(type, e => {
+    if(armed && type === 'scrollend'){ held = []; window.__stalled = 1; const ms = armed; armed = 0;
+      setTimeout(() => { const fs = held; held = null; dispatchEvent(new Event('scroll')); if(ends) dispatchEvent(new Event('scrollend')); fs.forEach(raf); }, ms); }
+    if(held){ e.stopImmediatePropagation(); if(type === 'scrollend') ends = true; } }, true); })()"""
+
 async def check_magnet(browser):
     """Let go halfway through the turn and the page finishes it (option 2, Àlex 20-10): on in the direction the
     gesture was going, never resting with the wall half turned and the letters in the air; a nudge at either end is
@@ -946,11 +956,11 @@ async def check_magnet(browser):
     errs = []
     WHERE = "Math.round(reus.dropped() * 1000) / 1000"
     async def rests(page):
-        # the page has stopped: the same scroll for three seconds (software rendering gives a frame or two a second,
-        # so a snap can take a while to start)
+        # the page has stopped: the same scroll for three seconds, read each time after two new frames (software rendering
+        # gives a frame or two a second, and at times none for seconds: a snap can take a while to start)
         last, same = None, 0
         for _ in range(60):
-            y = await page.evaluate("scrollY")
+            y = await page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(scrollY))))")
             same = same + 1 if y == last else 0
             if same >= 6: return await page.evaluate(WHERE)
             last = y; await page.wait_for_timeout(500)
@@ -975,7 +985,7 @@ async def check_magnet(browser):
     for name, opts in {"1440x900": dict(viewport={"width": 1440, "height": 900}),
                        "390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}.items():
         page = await open_page(browser, **opts); cdp = await page.context.new_cdp_session(page)
-        await page.add_init_script(HINGE_LAG)
+        await page.add_init_script(HINGE_LAG); await page.add_init_script(STALL)
         await page.goto(page_url); await page.wait_for_timeout(9000); await hero_settled(page)
         for label, start, to, want in (("down to 35%", 0, .35, 1), ("down a nudge (5%)", 0, .05, 0),
                                        ("up from the table to 65%", 1, .65, 0), ("up a nudge from the table (95%)", 1, .95, 1)):
@@ -1006,10 +1016,18 @@ async def check_magnet(browser):
         p = await rests(page)
         if not await page.evaluate("window.__held"): errs.append(f"{name}: the page was never held after the gesture (the check proves nothing)")
         elif abs(p - 1) > .002: errs.append(f"{name}: held for 5 s just after the gesture, the page rests at {p:.0%} of the turn (expected 100%)")
+        # the page free but with no new frame for six seconds, the graphics card behind (the first turn paints the wall
+        # wet): the end of the scroll comes with the next frame, and the page still finishes the turn (CI 24-12: «rests at 33%»)
+        await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("window.__stall(6000)")
+        await gesture(page, cdp, .35, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__stalled"): errs.append(f"{name}: the frames were never held (the check proves nothing)")
+        elif abs(p - 1) > .002: errs.append(f"{name}: with no frame for 6 s after the gesture, the page rests at {p:.0%} of the turn (expected 100%)")
         await page.evaluate("window.__hingeLag.splice(0)")
         # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page: once the last hand
-        # is long gone, counted as the page does, in time it is free (magnet.ts)
-        await page.evaluate("new Promise(done => { let n = 24; const f = () => --n ? setTimeout(f, 250) : done(); f(); })")
+        # is long gone, counted as the page does, in time it is free and drawing (magnet.ts)
+        await page.evaluate("new Promise(done => { let n = 24; const f = () => --n ? setTimeout(() => requestAnimationFrame(f), 250) : done(); f(); })")
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})")
         p = await rests(page)
         if abs(p - .5) > .002: errs.append(f"{name}: a scroll by the page's code to 50% of the turn moves on its own to {p:.0%}")
@@ -1066,6 +1084,11 @@ async def check_opening(browser):
             except Exception: pass   # the page is gone
         cdp.on("Page.screencastFrame", lambda e: asyncio.ensure_future(ack(e)))
         await cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 60, "maxWidth": 300, "maxHeight": 300, "everyNthFrame": 1})
+        # the sketch comes after the page's own code, as on a slow line: until then the screen is paper, not the wall's colour
+        # (the CI's first two frames of four, 24-12, before eight in the morning)
+        async def slow(route):
+            await asyncio.sleep(2.5); await route.continue_()
+        await page.route("**/poster/*.webp", slow)
         await page.goto(page_url, wait_until="commit")
         try: await page.wait_for_function("window.reus?.pintura?.() >= 1", timeout=90000)
         except Exception: errs.append(f"{name}: the painting never ends")
