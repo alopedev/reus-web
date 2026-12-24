@@ -1051,6 +1051,38 @@ async def check_sketch_first(browser):
         await page.close()
     return errs
 
+async def check_opening(browser):
+    """From the sketch to the painting, the screen is never a flat colour: the wall's own colour went onto the page's
+    background, over the sketch, before the canvas had anything to show, and the page opened sketch, dark, painting
+    (24-12; two seconds of it in software). Read off every frame the compositor puts on the screen."""
+    import base64
+    errs = []
+    for name, opts in {"390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
+                       "1440x900": dict(viewport={"width": 1440, "height": 900})}.items():
+        page = await open_page(browser, **opts); cdp = await page.context.new_cdp_session(page); frames = []
+        async def ack(e):
+            frames.append(e["data"])
+            try: await cdp.send("Page.screencastFrameAck", {"sessionId": e["sessionId"]})
+            except Exception: pass   # the page is gone
+        cdp.on("Page.screencastFrame", lambda e: asyncio.ensure_future(ack(e)))
+        await cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 60, "maxWidth": 300, "maxHeight": 300, "everyNthFrame": 1})
+        await page.goto(page_url, wait_until="commit")
+        try: await page.wait_for_function("window.reus?.pintura?.() >= 1", timeout=90000)
+        except Exception: errs.append(f"{name}: the painting never ends")
+        # taken off once the whole painting is on the screen: a landscape that waits its turn (pace.ts) paints it a little later
+        try: await page.wait_for_function("getComputedStyle(document.body).backgroundImage === 'none'", timeout=30000)
+        except Exception: errs.append(f"{name}: the sketch stays behind the painted page")
+        await page.close()
+        # a screen is flat when its light and its dark are close: the bare paper before the sketch is; after it, or in any
+        # other colour than paper, it is not
+        shots = [Image.open(io.BytesIO(base64.b64decode(f))).convert("L") for f in frames]
+        flat = [hi - lo <= 40 for lo, hi in (s.getextrema() for s in shots)]
+        first = next((i for i, f in enumerate(flat) if not f), len(shots))
+        bad = [i for i, s in enumerate(shots) if flat[i] and (i > first or s.resize((1, 1)).getpixel((0, 0)) < 200)]
+        if first == len(shots): errs.append(f"{name}: nothing on the screen in {len(shots)} frames")
+        if bad: errs.append(f"{name}: on the way to the painting, {len(bad)} of {len(shots)} frames are one flat colour (from frame {bad[0]})")
+    return errs
+
 async def check_sketch(browser):
     """The pencil sketch the page opens on covers the whole cover, not the window alone (Àlex 08-11): the paint reaches
     the wall bit by bit too, so early in the painting most of the wall is still the sketch, and at the end none of it
@@ -4570,7 +4602,7 @@ async def main():
             failures += await check_text_sun(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · sol"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["boceto"]:
-            failures += await check_sketch_first(browser) + await check_sketch(browser)
+            failures += await check_sketch_first(browser) + await check_opening(browser) + await check_sketch(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · boceto"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["astres"]:
             failures += await check_sun_mist(browser)
@@ -4641,7 +4673,7 @@ async def main():
             failures += await check_sizes(browser)
             failures += await check_landscape(browser)
             failures += [f"vagon: {e}" for e in await check_carriage(browser)]
-            failures += [f"boceto: {e}" for e in await check_sketch_first(browser) + await check_sketch(browser)]
+            failures += [f"boceto: {e}" for e in await check_sketch_first(browser) + await check_opening(browser) + await check_sketch(browser)]
             failures += [f"vaho: {e}" for e in await check_mist(browser)]
             failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
             failures += [f"sol: {e}" for e in await check_text_sun(browser)]

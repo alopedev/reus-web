@@ -82,8 +82,11 @@ export function build3D(): World | null {
   // the pencil sketch the page opens on (index.html, Àlex 08-11, idea 5 B) stays under the paint until it reaches it
   const poster = document.documentElement.dataset.poster;
   // until it arrives the page's own background shows it (the canvas over it was bare paper: sketch, blank, sketch, 23-12)
+  // and it stays there until the painting is whole and on the screen: `bare` takes it off (24-12)
+  let whole = false;
+  const bare = () => { if(whole && !canvas.style.visibility) delete document.documentElement.dataset.poster; };
   if(poster){
-    const show = () => { canvas.style.visibility = ''; };
+    const show = () => { canvas.style.visibility = ''; bare(); };
     canvas.style.visibility = 'hidden'; setTimeout(show, 4000);
     new TextureLoader().load(poster, t => { U.tPoster.value = t; U.posterOn.value = 1; requestAnimationFrame(() => requestAnimationFrame(show)); }, undefined, show);
   }
@@ -209,7 +212,7 @@ export function build3D(): World | null {
     // element with its own background would win, and a faded band of that colour came out darker); Safari 18 and
     // earlier from theme-color
     const top = `rgb(${p.wallA.map(v=>Math.round(v*.75*255)).join(',')})`;
-    document.body.style.background = top;
+    document.body.style.backgroundColor = top;   // the colour alone: the sketch over it is still the page's picture (bare)
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', top);
     return p.name;
   }
@@ -239,6 +242,7 @@ export function build3D(): World | null {
     }
     paint();
     washed = true;
+    if(!whole && reveal >= 1){ whole = true; bare(); }
     if(timed && !sent){ sent = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
   }
   // the watercolour pass onto the screen. While the wall paints in, all of it, every frame; once it is painted, all of it once into `kept`, then only the window's box, with a margin for the painted wobble of its
