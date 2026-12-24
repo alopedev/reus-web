@@ -128,3 +128,26 @@ test('on a phone on its side it keeps to the board\'s column and never enters th
   const s = shade({ x: .54, y: .3, z: .98, w: .5 }, { x: .02, y: .03, z: .5, w: .97 }, false);
   assert.equal(s.x, .5); assert.ok(s.z > 1 && s.y < 0);
 });
+
+// the departures' board hangs under the window, between the seats (23-12): the seats step back so that no armrest
+// runs into it, never closer to the window than where Àlex placed them, and never so far that our side's seat leaves the screen
+test('the seats make room for the board that hangs between them', () => {
+  const half = .36, d = plan(A, desk, true, half), before = plan(A, desk, true);
+  const front = (p: typeof d) => p.seats.filter(s => s.handle).sort((a, b) => a.x - b.x);
+  const [l, r] = front(d);
+  assert.ok(Math.abs((l.x + r.x)/2 - d.cx) < 1e-9, 'level either side');
+  assert.ok(r.x - .3*d.m >= d.cx + half - 1e-9, 'the armrest’s tip clear of the board');
+  assert.ok(r.x >= front(before)[1].x, 'never closer than before');
+  assert.ok(plan(A, desk, true, .7).seats.filter(s => s.handle).every(s => s.x > .1 && s.x < A - .1), 'still on the screen');
+  const gap = (p: typeof d) => { const xs = p.seats.map(s => s.x).sort((a, b) => a - b); return xs[1] - xs[0]; };
+  assert.ok(Math.abs(gap(d) - gap(before)) < 1e-9, 'the pair behind moves with it');
+});
+
+// with the departures' board a short phone's window ends higher (23-12, 320 x 568 and 375 x 548): our seat rises with
+// it, so that its headrest still comes over the window's corner; on an ordinary phone it stays where Àlex placed it
+test('on a short phone our seat still comes over the window\'s corner', () => {
+  const top = (p: ReturnType<typeof plan>) => p.seats[0].y0 + 1.29*p.seats[0].scale;
+  const low = plan(390/844, { x: .06, z: .94, y: .4, w: .75 }, false), high = plan(375/548, { x: .09, z: .91, y: .522, w: .71 }, false);
+  assert.ok(Math.abs(low.seats[0].y0 - (.204 - .68*.6)) < 1e-9, 'where it was');
+  assert.ok(top(high) >= .522 + .06, `${top(high)}`);
+});

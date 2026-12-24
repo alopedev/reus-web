@@ -1,4 +1,5 @@
 precision highp float;
+uniform vec4 dep, cel[16];   // the departures' board and the cells on it, as boxes of the screen (world.ts)
 uniform sampler2D tScene; uniform vec2 res, sres; uniform float tq, reveal, aspect, waspect, hor, wrad, foldY, shade;
 uniform vec3 skyTop, skyHor, sunCol, wood; uniform vec2 sunPos; uniform float sunA; uniform vec4 win; uniform float wx; uniform vec4 brd; uniform vec4 txt[5]; uniform float washAll;
 // the carriage (room.ts): as rendered (its alpha), painted (room.frag), and the paper's factor; overWin: a seat over the window
@@ -152,6 +153,9 @@ float washFront(vec2 uv){
   float washTop = foldY + shade*(1.08 - foldY);
   return uv.y - washTop - (fbm(uv*vec2(9.,6.)*vec2(aspect,1.) + 4.7) - .5)*.11;
 }
+// the boards let into the wall (Àlex 23-12, option B of three): cream like the window's frame, their flaps the seats'
+// blue, under the light read off that frame at this hour (esmalt, esmalt.ts)
+uniform vec3 esmalt; const vec3 CREAM = vec3(.85,.776,.64), FLAP = vec3(.275,.376,.498);
 #ifdef WASH_PASS
 // While the wall turns away only its wash changes. Rather than painting the whole wall again every frame, the wall is
 // kept painted twice, dry and fully washed (washAll), and this pass lays the wash between them: in the pigment model
@@ -265,7 +269,7 @@ void main(){
     float most = mix(.17, .4, smoothstep(.3, .6, dot(skyHor, vec3(.3,.55,.15))));   // at night the strip light would run through the subtitle
     float knee = most*.84, held = lum < knee ? lum : knee + (lum - knee)*.17;   // held down, but its lights and shades still told apart
     col = mix(col, col*held/max(lum, .01), behind);
-    // the name's split-flap board (.tauler), painted on the wall like the window and the seats (Àlex, 10-10): a dark
+    // the name's split-flap board (.tauler), painted on the wall like the window and the seats (Àlex, 10-10): a cream
     // panel with a soft shadow, and eight cells with their hinge. Its geometry in em, as hero.css lays it out:
     // 8.58 × 1.58 em overall, the cells 0.97 × 1.32 em every 1.05 em, starting 0.13 em in (padding + border)
     if(brd.z > brd.x){
@@ -280,10 +284,37 @@ void main(){
       float k = clamp(floor((xe+.04)/1.05), 0., 7.);
       float sdc = sdRR(vec2(xe - k*1.05 - .485, ye - .66), vec2(.485,.66), .07) + (fbm(uv*60.+k)-.5)*.03;
       float inC = (1.-smoothstep(0., .02, sdc))*inB;
-      col = mix(col, wood*.32, inB);
-      col = mix(col, wood*(ye < .66 ? .62 : .5), inC);                    // the top flap lighter than the bottom one
+      vec3 lit = esmalt, blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      col = mix(col, CREAM*lit, inB); edge *= 1. - inB; pen *= 1. - inB;   // nothing of the wall behind shows through it
+      col = mix(col, CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.5, .5, -q.y/bhA.y)), (1.-smoothstep(0., .0016, abs(sdB+.0026)-.0026)));
+      col = mix(col, FLAP*blau*(ye < .66 ? .9 : .73), inC);
+      col += vec3(.1,.08,.055)*(1.-smoothstep(.02, .09, ye))*inC;                    // the top flap lighter than the bottom one
       col = mix(col, vec3(.08,.065,.055), ring(ye-.66, .025)*inC);        // the hinge
       edge += ring(sdB, .003)*.5 + ring(sdc, .03)*.35*inB;
+    }
+    // the departures' board (#sortides, 23-12), painted the same way: its panel sunk in a lighter rim, its soft shadow on the
+    // wall and the seats, and each time's cells where the page lays them (cel)
+    if(dep.z > dep.x && uv.x > dep.x - .04 && uv.x < dep.z + .04 && uv.y > dep.y - .06 && uv.y < dep.w + .04){
+      vec2 bc = (dep.xy+dep.zw)*.5, bhA = (dep.zw-dep.xy)*.5*vec2(aspect,1.), q = (uv+wobble*.5-bc)*vec2(aspect,1.);
+      float sdB = sdRR(q, bhA, .0095), sdSh = sdRR(q-vec2(.003,-.012), bhA, .0095);
+      col *= 1. - .5*(1.-smoothstep(-.006, .026, sdSh))*step(0., sdB);
+      float inB = 1.-smoothstep(0., .0022, sdB), px = 1.5/sres.y;
+      vec3 lit = esmalt, panel = CREAM*lit*(.94 + .12*fbm(uv*vec2(9.*aspect, 9.)+4.)), frame = CREAM*1.1*lit*mix(1.12, .86, smoothstep(-.6, .6, -q.y/bhA.y)), blau = mix(vec3(dot(lit, vec3(.333))), lit, .5);
+      panel *= 1. - .34*(1.-smoothstep(0., .03, bhA.y - q.y - .008));   // let into the wall: the rim's shade falls in it
+      col = mix(col, mix(panel, frame, smoothstep(-.0062, -.0044, sdB)), inB); edge *= 1. - inB; pen *= 1. - inB;
+      edge += ring(sdB, .0025)*.6 + ring(sdB + .0053, .0016)*.7*inB;
+      for(int i = 0; i < 16; i++){
+        vec4 b = cel[i];
+        if(b.z <= b.x || uv.x < b.x - .004 || uv.x > b.z + .004 || uv.y < b.y - .006 || uv.y > b.w + .006) continue;
+        vec2 h = (b.zw-b.xy)*.5*vec2(aspect,1.), p = (uv+wobble*.18-(b.xy+b.zw)*.5)*vec2(aspect,1.);
+        float sdc = sdRR(p, h, h.x*.16) + (fbm(uv*70.+float(i)*3.)-.5)*h.x*.05;
+        float inC = 1.-smoothstep(-px, px, sdc), up = step(0., p.y);
+        col = mix(col, vec3(.05,.04,.035), ring(sdc - h.x*.06, h.x*.09)*.8);                       // the slot the flaps turn in
+        col = mix(col, FLAP*blau*1.12*(up > .5 ? mix(.78, .95, smoothstep(0., h.y, p.y)) : mix(.72, .6, smoothstep(0., h.y, -p.y)))*(.94+.12*hash(vec2(float(i), 3.))), inC);
+        col += vec3(.13,.1,.07)*smoothstep(h.y*.88, h.y*.97, p.y)*inC;                              // the light on the flap's top edge
+        col = mix(col, vec3(.06,.05,.042), ring(p.y, max(h.y*.028, px))*inC);                       // the hinge
+        edge += ring(sdc, h.x*.07)*.3;
+      }
     }
     // the paint reaches the wall in patches over the first two seconds, from the top down, while the pencil sketch
     // shows beneath (Àlex 08-11: the sketch is of the whole cover, not the window alone); done by reveal .7, before
@@ -308,7 +339,8 @@ void main(){
   A *= .86 + .3*fbm(uv*vec2(3.5,2.5)*vec2(aspect,1.)+11.);
   A *= 1. + (noise(uv*sres*.4)-.5)*(sdW<0.&&!ahead&&still<.5?.0:.02)*smoothstep(.1,.6,dot(A,vec3(.333)));
   A *= 1. + edge*.4;
-  A *= mix(.25, 1., wet) * (1. + front*.9) * step(.001, wet+front);
+  // the rim pools on pale paint; a dark board or floor is as deep as pigment goes, and pooled there it came out as black blots (23-12)
+  A *= mix(.25, 1., wet) * (1. + front*.9*(1.-min(A,1.))*(1.-min(A,1.))) * step(.001, wet+front);
   vec3 paper = vec3(.94,.93,.90) * (.965 + .06*fbm(uv*sres*.09));
   vec3 c = paper * (1. - clamp(A,0.,1.));
   // the paper's tooth and the wall's broad washes, and the light its relief catches from the sun (room.frag)

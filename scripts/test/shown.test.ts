@@ -34,7 +34,7 @@ test('a weekday morning, Sants → Reus: the next regional big, with its countdo
 
 test('Reus → Sants at night: today’s last AVE first, then tomorrow’s first regional with «demà»', () => {
   const s = train(at('2026-10-01', '21:30', BACK));
-  assert.equal(s.label, 'Avui ja no queden regionals');
+  assert.equal(s.label, '');
   assert.deepEqual(rows(s), ['AV 1337 big47 min', 'R15 336 demà']);
   assert.equal(s.ave, true);
   assert.equal(s.say, 'Pròxim tren: 22:17, AV de Camp de Tarragona a Barcelona Sants; arriba a les 22:59.');
@@ -72,8 +72,9 @@ test('every town, both ways, every hour of the evening: two trips on the board w
 
 test('nothing left today: tomorrow’s first trains, the ruler stands on now', () => {
   const s = train(at('2026-10-01', '23:10', BACK));
-  assert.equal(s.label, 'Avui ja no en queden · demà');
-  assert.deepEqual(rows(s), ['R15 336 big', 'R15 366 ']);
+  // the board says it on the train itself (23-12): no sentence over it while there is a train
+  assert.equal(s.label, '');
+  assert.deepEqual(rows(s), ['R15 336 bigdemà', 'R15 366 ']);
   assert.equal(s.knob, null);
   assert.equal(s.valuetext, 'avui ja no queden trens');
   assert.equal(s.day, '2026-10-02');
@@ -88,9 +89,10 @@ test('a train picked on the ruler: the AVE when the AVE was picked, the regional
   const ave = train(at('2026-10-01', '10:00', { ...BACK, useNow: false, minute: 1337, ave: true }));
   assert.equal(ave.ave, true);
   assert.equal(ave.say.startsWith('Tren triat: 22:17, AV '), true);
-  assert.equal(ave.rows[0].until, '');                       // no countdown away from now
+  assert.equal(ave.rows[0].until, '12 h 17 min');            // away from now too: how long it is until the train chosen (23-12)
+  assert.equal(ave.rows[0].next, false);
   const reg = train(at('2026-10-01', '10:00', { ...HOME, useNow: false, minute: 663 }));
-  assert.deepEqual(rows(reg), ['R15 663 big', 'AV 720 ']);  // the one after it can be the AVE
+  assert.deepEqual(rows(reg), ['R15 663 big1 h 3 min', 'AV 720 ']);  // the one after it can be the AVE
   assert.equal(reg.light, 663);
 });
 

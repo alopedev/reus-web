@@ -3,7 +3,7 @@
 // the real gestures
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { glide, settle } from '../../src/magnet.ts';
+import { glide, settle, recentHand } from '../../src/magnet.ts';
 
 test('going down past the first nudge: on to the table', () => {
   assert.equal(settle(.35, 1), 1);
@@ -42,4 +42,38 @@ test('the page glides there by the clock: a slow device takes fewer steps, not l
   assert.ok(at(100) > at(200) && at(100) > 590, 'it leaves slowly');
   assert.equal(at(500), 0);
   assert.equal(at(3000), 0);
+});
+
+// a clock whose timers are late while the page is busy (as in patience.test.ts)
+function page(){
+  let now = 0, timers: { at: number; fn: () => void }[] = [];
+  const wait = (fn: () => void, ms: number) => { timers.push({ at: now + ms, fn }); };
+  const go = (ms: number) => { const end = now + ms;
+    for(;;){ const next = timers.filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0]; if(!next) break;
+      timers = timers.filter(t => t !== next); now = Math.max(now, next.at); next.fn(); }
+    now = end; };
+  return { wait, go, busy: (ms: number) => { now += ms; }, waiting: () => timers.length };
+}
+
+test('a scroll soon after a hand is the hand’s; one long after it is not', () => {
+  const p = page(), h = recentHand(4000, p.wait);
+  assert.equal(h.recent(), false);
+  h.moved(); assert.equal(h.recent(), true);
+  p.go(3500); assert.equal(h.recent(), true);
+  h.moved(); p.go(3500); assert.equal(h.recent(), true);
+  p.go(1000); assert.equal(h.recent(), false);
+});
+
+test('the page busy painting does not forget the hand: the turn it began is still finished (CI 23-12, a page held for over 4 s)', () => {
+  const p = page(), h = recentHand(4000, p.wait);
+  h.moved(); p.busy(9000); p.go(10);
+  assert.equal(h.recent(), true);
+  p.go(6000); assert.equal(h.recent(), false);
+});
+
+test('a finger sending sixty moves a second keeps one timer, not sixty', () => {
+  const p = page(), h = recentHand(4000, p.wait);
+  for(let i = 0; i < 60; i++){ h.moved(); p.go(16); }
+  assert.equal(p.waiting(), 1);
+  p.go(6000); assert.equal(p.waiting(), 0);
 });

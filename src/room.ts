@@ -20,7 +20,7 @@ export interface Room {
   raw: WebGLRenderTarget;      // the carriage as rendered: its alpha, where there is something in front of the wall
   painted: WebGLRenderTarget;  // painted with brush strokes: the colour, and in alpha its edges
   paper: WebGLRenderTarget;    // the paper's tooth and washes, as a factor on the paint (r, less a half)
-  layout(A: number, win: Win, r: number, wide: boolean): void;
+  layout(A: number, win: Win, r: number, wide: boolean, board: number): void;
   light(p: Light, night: number): void;
   render(W: number, H: number): void;
   compile(): void;
@@ -96,11 +96,11 @@ export function createRoom(renderer: WebGLRenderer): Room {
     return add(new ExtrudeGeometry(p, { depth: thick - b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 3, curveSegments: 10 }), mat, 0, 0, 0, group, false);
   }
 
-  function layout(A: number, win: Win, r: number, wide: boolean){
+  function layout(A: number, win: Win, r: number, wide: boolean, board: number){
     scene.remove(group); group.traverse(o => { if(o instanceof Mesh) o.geometry.dispose(); });
     group = new Group(); scene.add(group);
     U.win.value.set(win.x, win.y, win.z, win.w); U.aspect.value = A; box = win; boxA = A; boxR = r;
-    const P = plan(A, win, wide), { m, floorY, cx } = P;
+    const P = plan(A, win, wide, board), { m, floorY, cx } = P;
     sunK = wide ? 1 : .5;                                // on a phone the lit cushion sits under the texts
     S.stripAt.value.set(P.strip[0], P.strip[1]); S.pane.value.set(win.x*A, win.y, win.z*A, win.w);
     // the wall: the gaps between its panels, then the panels, the middle one with the window's opening; under the sill

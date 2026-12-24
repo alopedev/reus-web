@@ -25,6 +25,7 @@ export interface Plan {
 }
 
 export const ARMREST = .68;   // the armrest's height in a seat's metres (room.ts builds it there)
+const HEAD = 1.29;             // the top of its headrest
 
 // where a point of the carriage lands on the screen, its height and how far it stands off the wall (the eye below)
 const seen = (y: number, z: number) => .5 + (y - .5)*1.7/(1.7 - z);
@@ -41,7 +42,8 @@ function rack(floorY: number, m: number){
 // A phone (Àlex, 07-11): our seat alone, close up and in profile at the window's lower-left corner, a fixed size on
 // the screen, cut by the bottom edge below its armrest (its base would show how little there is under it), with the
 // back of the next bay's seat behind it, partly off the left edge
-export function plan(A: number, win: Win, wide: boolean): Plan {
+// board: half the width of the departures' board that hangs between the seats (23-12), 0 with none
+export function plan(A: number, win: Win, wide: boolean, board = 0): Plan {
   const m = (win.w - win.y)/.75, floorY = win.y - .9*m, cx = (win.x + win.z)/2*A;
   const eye: Plan['eye'] = [A/2, .5, 1.7], { rack: rf, fits } = rack(floorY, m);
   const strip: Plan['strip'] = rf === null ? [floorY + 2.2*m, .5*m] : [rf - .012*m, .15*m];
@@ -50,10 +52,12 @@ export function plan(A: number, win: Win, wide: boolean): Plan {
   const joints = (wide ? [-2.52, -.84, .84, 2.52] : [-2.52, 2.52]).map(k => cx + k*m);
   if(wide){
     const seats: Seat[] = [];
+    // close to the window and a hair low, where Àlex placed them on the canvas (08-11), or as far back as their armrests
+    // (.31 m) need to clear the board (23-12), as long as they stay on the screen
+    const off = Math.max(.81*m, Math.min(board + .31*m, A/2 - .14));
     for(const s of [-1, 1] as const){
-      // close to the window and a hair low: where Àlex placed them on the canvas (08-11)
-      seats.push({ x: cx + s*.81*m, y0: floorY - .008*m, scale: m, dir: (-s) as 1 | -1, handle: true });
-      seats.push({ x: cx + s*.98*m, y0: floorY - .008*m, scale: m, dir: s, handle: false });
+      seats.push({ x: cx + s*off, y0: floorY - .008*m, scale: m, dir: (-s) as 1 | -1, handle: true });
+      seats.push({ x: cx + s*(off + .17*m), y0: floorY - .008*m, scale: m, dir: s, handle: false });
     }
     return { m, floorY, cx, seats, eye, strip, joints, rack: rf,
       // between the name's board and the ticket, both to be seen whole (22-12)
@@ -63,8 +67,9 @@ export function plan(A: number, win: Win, wide: boolean): Plan {
   // (22-12: the new back is slimmer, so it stands a hair further in, to come as far over the glass as before)
   // its backrest's back just left of the window's left edge and its armrest a fifth up the screen: where Àlex placed
   // it on the canvas (08-11; on a 390 × 844 phone, 40 px left and 43 px lower than before). Its cushion lands behind
-  // the day's ruler: room.ts keeps it in shade so the ruler's hours read (Àlex, 08-11, check_ruler_foot)
-  const scale = .6, x = win.x*A - .002, y0 = .204 - ARMREST*scale;
+  // the day's ruler: room.ts keeps it in shade so the ruler's hours read (Àlex, 08-11, check_ruler_foot). On a short
+  // phone, whose window ends higher, it rises until its headrest is over the corner (23-12)
+  const scale = .6, x = win.x*A - .002, y0 = Math.max(.204 - ARMREST*scale, win.y + .1 - HEAD*scale);
   const seats: Seat[] = [
     { x, y0, scale, dir: 1, handle: true },
     { x: x - .17*scale, y0, scale, dir: -1, handle: false },

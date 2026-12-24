@@ -39,6 +39,9 @@ test('a week that runs past the timetable ends with its days struck through, and
 // from its cardboard. Before a day is chosen the second sheet says «un altre dia» over a tiny wall calendar in colour
 // (the pad's own cardboard, two staples and a day in red), the same world as the pad above; once chosen, its number
 const sheet = (html: string, key: string) => html.match(new RegExp(`<button[^>]*data-dia="${key}"[\\s\\S]*?</button>`))![0];
+test('the day looked at is stamped, today too when it is today', () => {
+  assert.match(calendar(TODAY, days(), TODAY), /class="dd avui"[^>]*aria-current="true"/);
+});
 test('«un altre dia» with a tiny wall calendar, then the day chosen', () => {
   const html = pad('2026-09-28', 'avui', '2026-09-28');
   const s = sheet(html, 'dia');

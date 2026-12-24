@@ -58,14 +58,14 @@ Rules checked:
      licence asks, with the days the timetable covers, says the regionals' live delay shows and credits Renfe's live
      feed and Open-Meteo (CC BY 4.0). Modo rápido: `python3 scripts/check.py red`.
   15. The hero B (docs/plan.md, 28-09): the site is called «Capacasa» (title and h1) with the subtitle «El tren cap
-     a casa, i el de tornada a Barcelona». One ticket, «Bitllet · Sants ▶▶▷ Reus»: the three arrows turn the trip around
+     a casa, i el de tornada a Barcelona». One ticket, «Sants ▶▶▷ Reus»: the three arrows turn the trip around
      (the route reads «Reus → Sants», the live region names the new train, the focus stays on them); the stub carries
      the day of the train shown, printed in dot matrix. A board of
      two trips, the first to leave and the one after it, regional or AVE (from Camp de Tarragona: Reus is in the Baix
      Camp): «R15 10:03 el pròxim, en 3 min → 11:33», «R15 11:03 després → 12:33», «en X min» only on the train
      shown while live, the AVE says «des de/fins a Camp de Tarragona» under its arrival, no
      headings and no «Luego»/«Anterior»; the other trip is a button, and choosing one, AVE included, makes it the
-     train shown. With no trains left today it shows tomorrow's first ones under «Avui ja no en queden · demà». The ruler of the day has one
+     train shown. With no trains left today it shows tomorrow's first ones, «demà». The ruler of the day has one
      mark: every train is a tick, the AVE like the rest; the knob always stands on the train shown; «ara» is a
      thin line with its word, with no «Son las HH:MM» heading; away from now a station clock stands on that line in
      place of the word and goes back to now; the arrow
@@ -118,11 +118,14 @@ async def settle(page):
     await page.wait_for_timeout(500)
 
 # «Com llegir-la» (Àlex 11-10, option C): what each piece of the hero means, in the words of both phone and desktop
-LEAFLET = ["El pròxim tren. D’aquí, a comprar-lo a Renfe.",
+# how long a page may take to paint its table: the browser gets to it after the wall, and in software the wall holds the page
+# for 3 s on a free machine and once for more than 12 on a CI runner (23-12, the same as on main)
+PAINTED_MS = 40000
+LEAFLET = ["L’hora del tren que ve. En taronja, si va amb retard.",
            "Toca el poble o l’estació per canviar-los; les fletxes giren el sentit.",
-           "El de després. Toca’l per triar-lo.",
-           "El dia: cada ratlla, un tren; la boleta, el que mires; el taronja, ara.",
-           "Si mires un altre tren, et torna a ara."]
+           "El dia, amb la seva llum: cada ratlla, un tren. Arrossega i tria.",
+           "Si mires un altre tren, et torna a ara.",
+           "Compra’l a Renfe o posa-te’l al calendari."]
 
 async def check_shelf(page, name):
     """The shelf below the hero: the page scrolls (no written hint since 09-10: fewer words on the wall), the three
@@ -157,14 +160,14 @@ async def check_shelf(page, name):
     nb = shelf["notebook"]
     # three concepts since 11-10 (Àlex): the landscape, the daily timetable and the checks, each with what makes it
     if nb["items"] != 3 or nb["bare"]: errs.append(f"the notebook's page should list 3 concepts, each with its technology ({nb['items']} listed, {nb['bare']} without one)")
-    if nb["concepts"] != ["Un paisatge en 3D, pintat en directe", "Horaris de Renfe, al dia cada matí", "Provat a cada canvi"]:
+    if nb["concepts"] != ["Un vagó i un paisatge, pintats en directe", "Horaris de Renfe, al dia cada matí", "Provat a cada canvi"]:
         errs.append(f"the notebook lists {nb['concepts']}")
     if nb["extra"]: errs.append("the notebook still has crossed-out words, the motto or a second page of content")
     lf = shelf["leaflet"]
     if lf["drawing"] or lf["keys"] != len(LEAFLET) or lf["words"] != LEAFLET:
         errs.append(f"the leaflet should be the legend of the hero's pieces ({lf['keys']} keys, drawing: {lf['drawing']}): {lf['words']}")
     try:
-        await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         px = await page.evaluate("""(() => { const c = document.getElementById('lienzo'), g = c.getContext('webgl'), p = new Uint8Array(4);
           g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return p[0] + p[1] + p[2]; })()""")
         if px > 600: errs.append("the table is still bare paper")
@@ -353,6 +356,11 @@ async def check_wash(page, name):
       const beside = innerWidth - seats - (w.right + frame) > 2 * rem;
       const x = beside ? w.right + (innerWidth - seats - w.right) / 2 : innerWidth - 1.5 * rem;
       return [[x, reus.hingeAt(.3) - .02 * innerHeight], [x, beside ? w.top + .15 * w.height : w.top - frame - .6 * rem]]; })()""")
+    # the high spot on a plain patch of that column: on the shelf's or the frame's edge, one pixel of the tilt reads as a
+    # wash (CI 23-12: 146 → 136 on the phone, with the wall at the top as light as at rest)
+    img = Image.open(io.BytesIO(await page.screenshot())).convert("L"); x = int(far[0])
+    def rough(y): p = [img.getpixel((min(img.width - 1, x + i), y + j)) for i in range(-6, 7) for j in range(-6, 7)]; return max(p) - min(p)
+    far = [far[0], float(min((y for y in range(max(8, int(far[1]) - 60), int(far[1]) + 1)), key=rough))]
     base = await steady_reading(page, [near, far])
     seen = {}
     for f in (.3, .7):
@@ -824,9 +832,9 @@ FIT = """(() => {
 TABLE_STATE = """(() => ({things: Object.fromEntries(['cafe', 'boli', 'rodalies', 'gafas'].map(id => { const s = document.getElementById(id).style;
     return [id, [parseFloat(s.left), parseFloat(s.top)]]; })), lienzo: [document.getElementById('lienzo').width, document.getElementById('lienzo').height],
   papers: ['folleto', 'cuaderno', 'reverso'].map(id => { const e = document.getElementById(id); return [e.offsetTop, e.offsetHeight]; })}))()"""
-# the painted table already has the size the scene asks for now (table.ts size(): the scene, at most 1.3 Mpx)
+# the painted table already has the size the scene asks for now (table.ts size(): up to 1.6 px a point, at most 2.6 Mpx)
 TABLE_SIZED = """(() => { const e = document.getElementById('escena'), c = document.getElementById('lienzo'), W = e.clientWidth, H = e.clientHeight,
-  k = Math.min(1, Math.sqrt(1.3e6 / (W * H))); return c.width === Math.max(2, Math.round(W * k)) && c.height === Math.max(2, Math.round(H * k)); })()"""
+  k = Math.min(devicePixelRatio, 1.6, Math.sqrt(2.6e6 / (W * H))); return c.width === Math.max(2, Math.round(W * k)) && c.height === Math.max(2, Math.round(H * k)); })()"""
 
 async def table_sized(page, timeout=40000):
     """Wait for the painted table to follow the scene: a new size waits for the ResizeObserver (next frame), the 200 ms
@@ -877,7 +885,7 @@ async def check_things_clear(browser):
         page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce")
         await page.goto(page_url); await page.evaluate("document.fonts.ready")
         await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted"); await page.close(); continue
         await page.wait_for_timeout(500); await table_sized(page)
         seen = await page.evaluate(THINGS_AND_TEXT); await page.close()
@@ -897,7 +905,7 @@ async def check_table_follows(browser):
         page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce")
         await page.goto(page_url); await page.evaluate("document.fonts.ready")
         await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted"); await page.close(); continue
         await page.wait_for_timeout(500)
         before = await page.evaluate(TABLE_STATE)
@@ -930,6 +938,16 @@ HINGE_LAG = """window.__hingeLag = [];
     if(off > 1) window.__hingeLag.push(off); };
   const tick = () => { setTimeout(look, 0); requestAnimationFrame(tick); }; requestAnimationFrame(tick);"""
 
+# __stall(ms): at the next end of a scroll, no frame for ms while the page stays free: the frame's callbacks and its scroll
+# events wait and then come together, as when the graphics card is behind
+STALL = """(() => { let armed = 0, held = null, ends = false; const raf = requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = f => held ? held.push(f) : raf(f);
+  window.__stall = ms => { armed = ms; };
+  for(const type of ['scroll', 'scrollend']) addEventListener(type, e => {
+    if(armed && type === 'scrollend'){ held = []; window.__stalled = 1; const ms = armed; armed = 0;
+      setTimeout(() => { const fs = held; held = null; dispatchEvent(new Event('scroll')); if(ends) dispatchEvent(new Event('scrollend')); fs.forEach(raf); }, ms); }
+    if(held){ e.stopImmediatePropagation(); if(type === 'scrollend') ends = true; } }, true); })()"""
+
 async def check_magnet(browser):
     """Let go halfway through the turn and the page finishes it (option 2, Àlex 20-10): on in the direction the
     gesture was going, never resting with the wall half turned and the letters in the air; a nudge at either end is
@@ -938,11 +956,11 @@ async def check_magnet(browser):
     errs = []
     WHERE = "Math.round(reus.dropped() * 1000) / 1000"
     async def rests(page):
-        # the page has stopped: the same scroll for three seconds (software rendering gives a frame or two a second,
-        # so a snap can take a while to start)
+        # the page has stopped: the same scroll for three seconds, read each time after two new frames (software rendering
+        # gives a frame or two a second, and at times none for seconds: a snap can take a while to start)
         last, same = None, 0
         for _ in range(60):
-            y = await page.evaluate("scrollY")
+            y = await page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(scrollY))))")
             same = same + 1 if y == last else 0
             if same >= 6: return await page.evaluate(WHERE)
             last = y; await page.wait_for_timeout(500)
@@ -967,7 +985,7 @@ async def check_magnet(browser):
     for name, opts in {"1440x900": dict(viewport={"width": 1440, "height": 900}),
                        "390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)}.items():
         page = await open_page(browser, **opts); cdp = await page.context.new_cdp_session(page)
-        await page.add_init_script(HINGE_LAG)
+        await page.add_init_script(HINGE_LAG); await page.add_init_script(STALL)
         await page.goto(page_url); await page.wait_for_timeout(9000); await hero_settled(page)
         for label, start, to, want in (("down to 35%", 0, .35, 1), ("down a nudge (5%)", 0, .05, 0),
                                        ("up from the table to 65%", 1, .65, 0), ("up a nudge from the table (95%)", 1, .95, 1)):
@@ -978,8 +996,38 @@ async def check_magnet(browser):
             lag = await page.evaluate("window.__hingeLag.splice(0)")
             if lag: errs.append(f"{name}: let go {label}, {len(lag)} frames show the wall's hinge away from the table's edge "
                                 f"(up to {max(lag):.0f} px: the page shows behind them)")
-        # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page
-        await page.wait_for_timeout(3500)
+        # the page is already finishing the turn, up to the hero, and something else moves it down (a wheel the page has not
+        # heard of yet, on a busy device): it lets go there and finishes that one instead of writing over it (CI 23-12:
+        # «let go up from the table to 65%, the page rests at 100%»)
+        await page.evaluate("scrollTo({top: reus.hingeAt(0), behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("""(() => { const top = reus.hingeAt(0); window.__moved = 0;
+          const own = window.scrollTo.bind(window);   // the first step of the page's own turn below 60%, and then the other scroll
+          window.scrollTo = (...a) => { own(...a); if(scrollY < top * .6){ window.scrollTo = own; window.__moved = 1; setTimeout(() => own({top: top * .8, behavior: 'instant'})); } }; })()""")
+        await gesture(page, cdp, .65, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__moved"): errs.append(f"{name}: the page never finished the turn by itself, so the other scroll was not tried")
+        elif abs(p - 1) > .002: errs.append(f"{name}: scrolled down to 80% while the page was finishing the turn up, it rests at {p:.0%} (expected 100%)")
+        # the page busy for five seconds just after the gesture (a slow device painting): it still finishes the turn. It
+        # counted 4 s from the hand by the clock, and left the wall half turned (CI 23-12: «rests at 35%»)
+        await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("""(() => { window.__held = 0; addEventListener('scrollend', () => { if(window.__held || reus.dropped() < .3) return;
+          window.__held = 1; const end = performance.now() + 5000; while(performance.now() < end); }, true); })()""")
+        await gesture(page, cdp, .35, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__held"): errs.append(f"{name}: the page was never held after the gesture (the check proves nothing)")
+        elif abs(p - 1) > .002: errs.append(f"{name}: held for 5 s just after the gesture, the page rests at {p:.0%} of the turn (expected 100%)")
+        # the page free but with no new frame for six seconds, the graphics card behind (the first turn paints the wall
+        # wet): the end of the scroll comes with the next frame, and the page still finishes the turn (CI 24-12: «rests at 33%»)
+        await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await page.wait_for_timeout(1500)
+        await page.evaluate("window.__stall(6000)")
+        await gesture(page, cdp, .35, "is_mobile" in opts)
+        p = await rests(page)
+        if not await page.evaluate("window.__stalled"): errs.append(f"{name}: the frames were never held (the check proves nothing)")
+        elif abs(p - 1) > .002: errs.append(f"{name}: with no frame for 6 s after the gesture, the page rests at {p:.0%} of the turn (expected 100%)")
+        await page.evaluate("window.__hingeLag.splice(0)")
+        # a scroll the page's code makes (a link, a check), not a hand, is left where it put the page: once the last hand
+        # is long gone, counted as the page does, in time it is free and drawing (magnet.ts)
+        await page.evaluate("new Promise(done => { let n = 24; const f = () => --n ? setTimeout(() => requestAnimationFrame(f), 250) : done(); f(); })")
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})")
         p = await rests(page)
         if abs(p - .5) > .002: errs.append(f"{name}: a scroll by the page's code to 50% of the turn moves on its own to {p:.0%}")
@@ -995,6 +1043,74 @@ async def check_magnet(browser):
     p = await rests(page)
     if abs(p - .4) > .02: errs.append(f"reduced motion: let go at 40%, the page moves on its own to {p:.0%}")
     await page.close()
+    return errs
+
+async def check_sketch_first(browser):
+    """The sketch is the first thing on the screen: while its picture is on its way the canvas stays out of sight, or
+    the page showed the sketch, then bare paper, then the sketch again (seen on the published web, 23-12). A picture
+    that never arrives does not keep the painting away."""
+    errs = []
+    for lost in (False, True):
+        page = await open_page(browser, viewport={"width": 390, "height": 726}, is_mobile=True, has_touch=True); sent = []
+        # the page gives the sketch 4 s and then paints without it: put off here, or on a slow runner it came first (23-12)
+        await page.add_init_script("(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 4000 ? 60000 : ms, ...a); })()")
+        async def slow(route):
+            await asyncio.sleep(4); sent.append(1)
+            await (route.abort() if lost else route.continue_())
+        await page.route("**/poster/*.webp", slow)
+        await page.goto(page_url, wait_until="commit")
+        for _ in range(60):
+            seen = await page.evaluate("(() => { const c = document.getElementById('gl'); return c && window.reus?.pintura ? getComputedStyle(c).visibility : null; })()")
+            if sent: break
+            if seen == "visible": errs.append("the canvas covers the page before the sketch has arrived"); break
+            await page.wait_for_timeout(100)
+        try: await page.wait_for_function("getComputedStyle(document.getElementById('gl')).visibility === 'visible'", timeout=20000)
+        except Exception: errs.append(f"the canvas never shows ({'the sketch lost' if lost else 'the sketch arrived'})")
+        await page.close()
+    return errs
+
+async def check_opening(browser):
+    """From the sketch to the painting, the screen is never a flat colour: the wall's own colour went onto the page's
+    background, over the sketch, before the canvas had anything to show, and the page opened sketch, dark, painting
+    (24-12; two seconds of it in software). Read off every frame the compositor puts on the screen."""
+    import base64
+    errs = []
+    for name, opts in {"390x844": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True),
+                       "1440x900": dict(viewport={"width": 1440, "height": 900})}.items():
+        page = await open_page(browser, **opts); cdp = await page.context.new_cdp_session(page); frames = []
+        async def ack(e):
+            frames.append(e["data"])
+            try: await cdp.send("Page.screencastFrameAck", {"sessionId": e["sessionId"]})
+            except Exception: pass   # the page is gone
+        cdp.on("Page.screencastFrame", lambda e: asyncio.ensure_future(ack(e)))
+        await cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 60, "maxWidth": 300, "maxHeight": 300, "everyNthFrame": 1})
+        # the sketch comes after the page's own code, as on a slow line: until then the screen is paper, not the wall's colour
+        # (the CI's first two frames of four, 24-12, before eight in the morning)
+        async def slow(route):
+            await asyncio.sleep(2.5); await route.continue_()
+        await page.route("**/poster/*.webp", slow)
+        await page.goto(page_url, wait_until="commit")
+        try: await page.wait_for_function("window.reus?.pintura?.() >= 1", timeout=90000)
+        except Exception: errs.append(f"{name}: the painting never ends")
+        # taken off once the whole painting is on the screen: a landscape that waits its turn (pace.ts) paints it a little later
+        try: await page.wait_for_function("getComputedStyle(document.body).backgroundImage === 'none'", timeout=30000)
+        except Exception: errs.append(f"{name}: the sketch stays behind the painted page")
+        # a screen is flat when its light and its dark are close: the bare paper before the sketch is; after it, or in any
+        # other colour than paper, it is not
+        shade = lambda f: Image.open(io.BytesIO(base64.b64decode(f))).convert("L")
+        def is_flat(s): lo, hi = s.getextrema(); return hi - lo <= 40
+        # the page has painted before the compositor puts it on the screen: with no graphics card it can be a while (CI
+        # 24-12: closed after two frames, both paper), so wait for the frame that shows it
+        for _ in range(120):
+            if frames and not is_flat(shade(frames[-1])): break
+            await page.wait_for_timeout(250)
+        await page.close()
+        shots = [shade(f) for f in frames]
+        flat = [is_flat(s) for s in shots]
+        first = next((i for i, f in enumerate(flat) if not f), len(shots))
+        bad = [i for i, s in enumerate(shots) if flat[i] and (i > first or s.resize((1, 1)).getpixel((0, 0)) < 200)]
+        if first == len(shots): errs.append(f"{name}: nothing on the screen in {len(shots)} frames")
+        if bad: errs.append(f"{name}: on the way to the painting, {len(bad)} of {len(shots)} frames are one flat colour (from frame {bad[0]})")
     return errs
 
 async def check_sketch(browser):
@@ -1036,12 +1152,20 @@ async def check_sketch(browser):
         if os.environ.get("BOCETO_DUMP"): open(f"screenshots/boceto-{name}-{at:.2f}.png", "wb").write(png)
         if at > .3: errs.append(f"{name}: the painting was read too late ({at:.2f})")
         elif early < .75: errs.append(f"{name}: with the painting at {at:.2f}, only {early:.0%} of the wall is still the sketch (≥ 75 %)")
-        await page.evaluate("window.__go = true")
+        await page.evaluate("window.__go = true"); mids = []
         for _ in range(600):
-            if (await page.evaluate("reus.pintura()") or 0) >= 1: break
+            r = await page.evaluate("reus.pintura()") or 0
+            if r >= 1: break
+            if r > .4 + .1*len(mids) and r < .72: mids.append((r, await page.screenshot()))
             await page.wait_for_timeout(250)
         await page.wait_for_timeout(1500)
         png = await page.screenshot(); late = sketch_share(png)
+        # the wet rim of the paint is deeper than the dry paint, but never a black blot over the board and the floor
+        dry = Image.open(io.BytesIO(png)).convert("L"); a, W, H = dry.load(), *dry.size
+        for r, m in mids:
+            b = Image.open(io.BytesIO(m)).convert("L").load(); spots = [(x, y) for y in range(int(H * .6), H, 4) for x in range(0, W, 4)]
+            blot = sum(b[p] < 9 and a[p] > 20 for p in spots) / len(spots)
+            if blot > .01: errs.append(f"{name}: with the painting at {r:.2f}, black blots on {blot:.0%} of the wall's foot")
         if os.environ.get("BOCETO_DUMP"): open(f"screenshots/boceto-{name}-fin.png", "wb").write(png)
         if late > .15: errs.append(f"{name}: once painted, {late:.0%} of the wall is still the sketch")
         await page.close()
@@ -1155,6 +1279,13 @@ async def check_sun_mist(browser):
         await page.route("https://api.open-meteo.com/**", weather); await page.route("**/api/avisos", no_notices); await page.route("**/api/retards", on_time)
         # the frozen timetable has no coordinates to ask the weather for: a weather case reads the day's
         await page.goto(parity_url if code is None else page_url); await page.wait_for_timeout(9000); await hero_settled(page); await page.wait_for_timeout(1500)
+        want = {None: "clear", 3: "cloudy", 61: "rain"}[code]
+        # the window as painted since the weather came, not the frame before it: on a slow runner one takes seconds
+        # (23-12: the sun of the fair weather, read as «in the rain»). Two on: the first of them is on the screen
+        try:
+            await page.wait_for_function("w => reus.tiempo() === w", arg=want, timeout=60000)
+            await page.wait_for_function("n => reus.paisatges() >= n", arg=await page.evaluate("reus.paisatges()") + 2, timeout=60000)
+        except Exception: errs.append(f"390x844: {what}: the window is not painted again once the weather is known ({await page.evaluate('reus.tiempo()')})"); await ctx.close(); continue
         state = await page.evaluate("""(() => { const r = document.getElementById('win').getBoundingClientRect(), now = new Date();
           const min = (now.getUTCHours() + 2) * 60 + now.getUTCMinutes(), l = reus.daylight(min, '2026-09-28');
           return {win: [r.left, r.top, r.width, r.height], uv: l.sunUV, glow: l.glow, mist: reus.vaho ? reus.vaho() : null, wx: reus.tiempo ? reus.tiempo() : null}; })()""")
@@ -1173,7 +1304,6 @@ async def check_sun_mist(browser):
                     and L + 4 < cx + .2 * H * math.cos(a / 20) < L + W - 4 and T + 4 < cy + .2 * H * math.sin(a / 20)])
         apart = math.dist(disc, sky)
         print(f"sun_mist: {what}: disc {[round(c) for c in disc]}, sky {[round(c) for c in sky]}, {apart:.0f} apart")
-        want = {None: "clear", 3: "cloudy", 61: "rain"}[code]
         if state["wx"] != want: errs.append(f"390x844: {what}: the window paints «{state['wx']}», expected «{want}» (the check proves nothing)"); continue
         least = {None: 45, 3: 20}.get(code)
         if least is not None and apart < least: errs.append(f"390x844: {what} hardly shows: disc {[round(c) for c in disc]} against the sky {[round(c) for c in sky]}, {apart:.0f} apart (≥ {least})")
@@ -1189,7 +1319,7 @@ async def check_table_at_load(browser):
         page = await open_page(browser, viewport={"width": w, "height": h})
         await page.add_init_script(COUNT_TABLE_DRAWS)
         await page.goto(page_url)
-        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+        try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
         except Exception: errs.append(f"{name}: the table never gets painted at load"); await page.close(); continue
         await page.wait_for_timeout(5000)   # past the 3.4 s an animated paint-in would take
         draws, y = await page.evaluate("[window.__mesaDraws, scrollY]")
@@ -1300,10 +1430,11 @@ async def check_table_asleep(browser):
         asleep = "document.getElementById('escena').classList.contains('dormida')"
         if not await page.evaluate(asleep): errs.append(f"{name}: the table's live layers run under the hero at load")
         await page.evaluate("scrollTo({top: reus.hingeAt(0) * .5, behavior: 'instant'})"); await hinge_caught_up(page)
-        try: await page.wait_for_function(f"!{asleep}", timeout=5000)
+        try: await page.wait_for_function(f"!{asleep}", timeout=40000)
         except Exception: errs.append(f"{name}: the table's live layers stay asleep while the wall turns")
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})"); await hinge_caught_up(page)
-        try: await page.wait_for_function(asleep, timeout=5000)
+        # (told by the browser with its next frame, which GitHub's slowest runner took over 5 s to draw, 23-12)
+        try: await page.wait_for_function(asleep, timeout=40000)
         except Exception: errs.append(f"{name}: back on the hero, the table's live layers keep running")
         await page.close()
     return errs
@@ -1472,7 +1603,7 @@ async def check_parity(browser):
         await page.goto(parity_url); await page.evaluate("document.fonts.ready"); await page.wait_for_timeout(2500)
         if table:
             await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
-            try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=12000)
+            try: await page.wait_for_function("document.getElementById('lienzo')?.dataset.pintada === '1'", timeout=PAINTED_MS)
             except Exception: errs.append(f"{name}: the table never gets painted")
             await page.wait_for_timeout(1500)
         shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB"); await page.close()
@@ -1589,7 +1720,7 @@ async def check_a11y(browser):
     after = await page.evaluate(LIVE)
     talk = await page.evaluate("window.__talk")
     if after["dep"] == live["dep"] and talk: errs.append(f"the live region speaks {talk} times in a minute with the same train ({live['dep']})")
-    pick = await page.evaluate("(() => { const b = document.querySelector('.tt'); if(!b) return null; b.click(); return b.querySelector('.t').textContent; })()")
+    pick = await page.evaluate("(() => { const b = document.querySelector('.tt'), h = b?.querySelector('.t, .h').textContent; if(!b) return null; b.click(); return h; })()")
     await page.wait_for_timeout(300)
     said = (await page.evaluate(LIVE))["text"]
     if pick and pick not in said: errs.append(f"choosing the {pick} train is not announced (live region: «{said[:80]}»)")
@@ -1623,14 +1754,17 @@ async def check_a11y(browser):
     for w, h in ((1280, 800), (390, 844)):
         page = await open_page(browser, viewport={"width": w, "height": h}, reduced_motion="reduce")
         await page.goto(parity_url); await page.wait_for_timeout(1500)
-        await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})"); await page.wait_for_timeout(500)
-        if await page.evaluate("getComputedStyle(document.getElementById('hero')).visibility") != "hidden":
+        await page.evaluate("scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
+        # the page hides it on the scroll event, which a busy runner delivers late (up to 2 s, 23-12): wait for that, not for a clock
+        try: await page.wait_for_function("getComputedStyle(document.getElementById('hero')).visibility === 'hidden'", timeout=15000)
+        except Exception:
             errs.append(f"{w}x{h}, reduced motion, at the table: the hero under it can still take the focus")
         # the table's still frame can hold the page's first scroll back up for a second under software rendering: wait
-        # for the hero, not for a fixed time (it once took 1.1 s at 1280 x 800)
+        # for the hero, not for a fixed time (it once took 1.1 s at 1280 x 800, and more than 5 on a runner that needed
+        # 50 minutes for this half instead of 34, 23-12; the same 40 s as check_return)
         await page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
-        try: await page.wait_for_function("getComputedStyle(document.getElementById('hero')).visibility !== 'hidden'", timeout=5000)
-        except Exception: errs.append(f"{w}x{h}, reduced motion, back at the top: the hero stays hidden")
+        try: await page.wait_for_function("getComputedStyle(document.getElementById('hero')).visibility !== 'hidden'", timeout=40000)
+        except Exception: errs.append(f"{w}x{h}, reduced motion, back at the top: the hero stays hidden (the page at {await page.evaluate('scrollY')} px)")
         await page.close()
     return errs
 
@@ -1826,7 +1960,7 @@ async def check_avisos(browser):
 # /api/retards answers → what the board and the train's sheet say. At 10:00 on 28-09 of the frozen timetable the big
 # train is the R15 15005, Sants 10:03 → Reus 11:33
 RETARDS_JS = """() => { const big = document.querySelector('#board .big');
-  return { tach: !!big?.querySelector('#dep.tach'), nova: big?.querySelector('.nova')?.textContent.trim() ?? null,
+  return { tach: !!big?.querySelector('#dep.tach'), was: big?.querySelector('s')?.textContent.trim() ?? null, nova: big?.querySelector('#dep.nv')?.textContent.trim() ?? null,
     text: big?.textContent.replace(/\\s+/g, ' ').trim() ?? '', arr: big?.querySelector('.arr')?.textContent.replace(/\\s+/g, ' ').trim() ?? '',
     aviso: document.getElementById('aviso').textContent,
     sheet: document.getElementById('detalle').open ? document.getElementById('detalle').textContent.replace(/\\s+/g, ' ').trim() : null } }"""
@@ -1907,28 +2041,26 @@ TYPE_SIZES = """(() => {
   const add = (sel, role) => document.querySelectorAll(sel).forEach(el => { if(seen(el) && el.textContent.trim())
     out.push({ sel, role, text: el.textContent.trim().slice(0, 24), rem: Math.round(parseFloat(getComputedStyle(el).fontSize) / root * 100) / 100 }); });
   add('#board .trip .w', 'small'); add('#board .rec .s', 'small'); add('#board .rec .c', 'small'); add('#board .trip .st', 'small');
-  add('.hours span', 'small'); add('.ticks .nowline span', 'small'); add('.tk .k', 'small');
-  add('#board .trip:not(.big) .t:not(.arr)', 'other'); add('#board .trip:not(.big) .arr', 'otherArr');
+  add('.hours span', 'small'); add('.ticks .nowline span', 'small');
+  add('#board .trip:not(.big) .t', 'other'); add('#board .big .soon:not(.llarg)', 'other'); add('#board .big .pill', 'other');
   add('#board .big .arr', 'bigArr'); add('#dep', 'dep'); add('#talons .talo .vb', 'verb');
   const mx = [...document.querySelectorAll('#talons .talo .mx svg')].map(s => [s.dataset.t, Math.round(s.getBoundingClientRect().height / root * 100) / 100]);
   const stub = [...document.querySelectorAll('#talons .talo .in')].map(s => Math.round(s.getBoundingClientRect().height / root * 100) / 100);
   return { out, mx, stub };
 })()"""
-# the desktop's five sizes (Àlex 22-11, option B of three): what each piece of the board, the ruler and the ticket measures, in rem
-TYPE_SCALE = {"small": 1.15, "otherArr": 1.45, "other": 1.8, "bigArr": 2.25, "dep": 4.6}
+# the desktop's few sizes (Àlex 22-11, option B of three; on flaps since 23-12): what each piece of the board, the ruler and the ticket measures, in rem
+TYPE_SCALE = {"small": 1.15, "other": 1.6, "bigArr": 2.3, "dep": 4}
 
 async def check_type_scale(browser):
-    """On a desktop the hero's type is five sizes (22-11, Àlex: option B of three): 1.15 rem for every small word of the
-    board, the ruler and the ticket (before, 13–15 px on a laptop), 1.45 and 1.8 for the other row, 2.25 and 4.6 for
-    the highlighted one; the stubs, a ticket's in large (option A), with their verb at 1.25 rem and, over it, their
+    """On a desktop the hero's type is a few sizes (22-11, Àlex: option B of three): 1.15 rem for every small word of the
+    board, the ruler and the ticket (before, 13–15 px on a laptop), 1.6 for the other row's times, the
+    countdown and the pill, 2.3 and 4 for the highlighted times, larger still for the cell they stand in (23-12); the stubs, a ticket's in large (option A), with their verb at 1.25 rem and, over it, their
     train or alarm printed in dots. The phone keeps its own sizes."""
     errs = []
     for w, h in ((1280, 800), (1440, 900), (1920, 1080)):
         page = await hero_page(browser, w, h, at="2026-09-28T07:20:00Z")
         r = await page.evaluate(TYPE_SIZES); await page.close()
         roles = {e["role"] for e in r["out"]}
-        # «Bitllet» leaves only the phone's ticket (C of «simplify the phone», Àlex 24-11)
-        if not any(e["sel"] == ".tk .k" for e in r["out"]): errs.append(f"{w}x{h}: the ticket no longer says «Bitllet»")
         for need in TYPE_SCALE:
             if need not in roles: errs.append(f"{w}x{h}: nothing of «{need}» on the board to measure")
         for e in r["out"]:
@@ -1945,23 +2077,23 @@ async def check_type_scale(browser):
     page = await hero_page(browser, 390, 844, at="2026-09-28T07:20:00Z")
     r = await page.evaluate(TYPE_SIZES); await page.close()
     for e in r["out"]:
-        if e["sel"] in (".hours span", ".tk .k") and abs(e["rem"] - .93) > .02:
+        if e["sel"] == ".hours span" and abs(e["rem"] - .93) > .02:
             errs.append(f"phone: {e['sel']} «{e['text']}» is {e['rem']} rem, the phone's is .93")
-        if e["role"] == "dep" and abs(e["rem"] - 3.2) > .02: errs.append(f"phone: the highlighted time is {e['rem']} rem, the phone's is 3.2")
+        if e["role"] == "dep" and abs(e["rem"] - 3.3) > .02: errs.append(f"phone: the highlighted time is {e['rem']} rem, the phone's is 3.3")
     if r["mx"]: errs.append(f"phone: «Agafa’l» prints {r['mx']}: it stays as it was")
     return errs
 
 async def check_retards(browser):
-    """Desktop: a late train has its time struck in orange and the new one beside it, «+25 min» and the countdown to the
-    new departure, and its arrival corrected; on time nothing changes; not in the feed yet or no answer, «sense dades en
+    """Desktop: the cells show in orange when a late train really leaves and arrives (23-12), the timetable's time struck
+    beside them with «+25 min» and the countdown to the new departure; on time nothing changes; not in the feed yet or no answer, «sense dades en
     directe encara»; cancelled, struck and «cancel·lat». Phone: the same in the row, and the train's sheet says it."""
     errs = []
     page = await retards_page(browser, "late", 1440, 900)
     r = await page.evaluate(RETARDS_JS)
-    if not r["tach"]: errs.append("late: the big time is not struck")
+    if r["was"] != "10:03": errs.append(f"late: the timetable's time does not stay struck beside it («{r['was']}»)")
     if r["nova"] != "10:28": errs.append(f"late: the new time reads «{r['nova']}», expected «10:28»")
     if "+25 min" not in r["text"] or "en 28 min" not in r["text"]: errs.append(f"late: the big row reads «{r['text']}»")
-    if "11:33" not in r["arr"] or "11:58" not in r["arr"]: errs.append(f"late: the arrival reads «{r['arr']}», expected 11:33 struck and 11:58")
+    if r["arr"] != "11:58": errs.append(f"late: the arrival reads «{r['arr']}», expected 11:58")
     if "amb 25 min de retard" not in r["aviso"]: errs.append(f"late: #aviso does not say the delay: «{r['aviso']}»")
     await page.screenshot(path=str(shots / "retard-escritorio.png")); await page.close()
     for kind in ("ontime", "notyet", "503", "cancel"):
@@ -1975,7 +2107,7 @@ async def check_retards(browser):
         if kind == "cancel" and (not r["tach"] or "cancel·lat" not in r["text"] or "en 3 min" in r["text"]):
             errs.append(f"cancelled: the big row reads «{r['text']}» (struck: {r['tach']})")
         await page.screenshot(path=str(shots / f"retard-escritorio-{kind}.png")); await page.close()
-    phone = {"late": ("10:28", "Amb 25 min de retard"), "ontime": (None, None), "notyet": (None, "sense dades"), "cancel": (None, "Cancel·lat")}
+    phone = {"late": ("10:28", "25 min de retard"), "ontime": (None, None), "notyet": (None, "sense dades"), "cancel": (None, "Cancel·lat")}
     for kind, (nova, said) in phone.items():
         page = await retards_page(browser, kind, 390, 844)
         r = await page.evaluate(RETARDS_JS)
@@ -2154,10 +2286,11 @@ async def check_wall_kept(browser):
         # another hour on the ruler: 23:00, another light on the wall
         at_night = "(() => { const t = document.getElementById('t'); t.value = 1380; t.dispatchEvent(new Event('input', {bubbles: true})); })()"
         # each wall is read once it has been painted in that light, not after a fixed time: with no graphics card the
-        # landscape rests between frames (pace.ts), and the night's wall comes with the next one
+        # landscape rests between frames (pace.ts), and the night's wall comes with the next one: 33 s with this
+        # machine loaded six times over, and more than 60 on GitHub's slowest runner (23-12)
         for pg in (page, still):
             n = await pg.evaluate("window.reus.parets()"); await pg.evaluate(at_night)
-            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=CLICK_MS)
+            try: await pg.wait_for_function(f"window.reus.parets() > {n} && window.reus.acuarela() < .99 || window.reus.parets() > {n} && !window.reus.playing()", timeout=180000)
             except Exception: errs.append(f"{tag}: at another hour the wall is not painted again")
             await pg.wait_for_timeout(1000)
         await same_wall("at another hour")
@@ -2167,34 +2300,31 @@ async def check_wall_kept(browser):
 
 # the board's box, and whether its CSS still paints a panel and cells over the wall
 TAULER_JS = """(() => { const t = document.querySelector('.tauler'), r = t.getBoundingClientRect();
-  return {rect: [r.left, r.top, r.right, r.bottom], bg: getComputedStyle(t).backgroundColor,
+  const c = [...t.querySelectorAll('.celes i')].map(e => e.getBoundingClientRect());
+  return {rect: [r.left, r.top, r.right, r.bottom], flaps: [c[0].left, c[0].top, c[7].right, c[7].bottom], bg: getComputedStyle(t).backgroundColor,
     cells: getComputedStyle(t.querySelector('.celes')).visibility, gl: !!document.getElementById('gl')}; })()"""
 
 def painted_edges(img, rect):
-    """How far each edge of the board painted on the wall (dark on the light wall) falls from the board's box, in
-    px: scanned from the wall inwards along five lines per side, the first pixel at half the wall's brightness.
-    None for a side where nothing dark is painted."""
-    l, t, r, b = rect; W, H = img.size
-    def bright(x, y): p = img.getpixel((min(W - 1, max(0, int(x))), min(H - 1, max(0, int(y))))); return sum(p[:3]) / 3
-    def edge(points):
-        ref = sorted(bright(x, y) for x, y in points[:5])[2]
-        return next((i for i, (x, y) in enumerate(points) if bright(x, y) < .5 * ref), None)
+    """How far each edge of the row of flaps painted on the wall (blue, on the cream board; Àlex 23-12, option B) falls
+    from the box of the cells, in px: scanned inwards from the board's frame along five lines per side, the first blue
+    pixel. None for a side where no flap is painted."""
+    l, t, r, b = rect; W, H = img.size; d = 10
+    def blue(x, y): p = img.getpixel((min(W - 1, max(0, int(x))), min(H - 1, max(0, int(y))))); return p[2] > p[0] + 12
     out = {}
     for side in ("top", "bottom", "left", "right"):
-        d = int(min(16, t - 1 if side == "top" else H - b - 1 if side == "bottom" else l - 1 if side == "left" else W - r - 1))
         found = []
-        for f in (.2, .35, .5, .65, .8):
+        for f in (.2, .35, .56, .65, .8):   # none of them on a hinge or between two cells
             x, y = l + (r - l) * f, t + (b - t) * f
             pts = {"top": [(x, t - d + i) for i in range(2 * d)], "bottom": [(x, b + d - i) for i in range(2 * d)],
                    "left": [(l - d + i, y) for i in range(2 * d)], "right": [(r + d - i, y) for i in range(2 * d)]}[side]
-            i = edge(pts)
+            i = next((i for i, p in enumerate(pts) if blue(*p)), None)
             if i is not None: found.append(i - d)
         out[side] = sorted(found)[len(found) // 2] if len(found) >= 3 else None
     return out
 
 async def board_painted(page, label):
     """The board is painted on the wall by the watercolour (Àlex, 10-10, option A): its CSS paints no panel and
-    no cells, and with the whole board hidden the wall still shows it, its edges on the board's box."""
+    no cells, and with the whole board hidden the wall still shows it, its flaps on their boxes."""
     errs = []
     s = await page.evaluate(TAULER_JS)
     if not s["gl"]: return [f"{label}: no WebGL in this browser, the painted board cannot be read"]
@@ -2204,11 +2334,9 @@ async def board_painted(page, label):
     await page.add_style_tag(content=".tauler, .tickets{visibility:hidden !important}"); await page.wait_for_timeout(300)
     shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
     await page.evaluate("document.head.lastElementChild.remove()")
-    off = painted_edges(shot, s["rect"])
+    off = painted_edges(shot, s["flaps"])
     if any(v is None for v in off.values()): errs.append(f"{label}: the wall does not paint the board under the name (edges found: {off})")
-    # under the board the luggage rack's rail may run (the carriage, 07-11): dark below the box is the rack, not the board;
-    # a board painted lower would move its top too
-    elif any(abs(v) > 3 for k, v in off.items() if k != "bottom") or off["bottom"] > 3: errs.append(f"{label}: the painted board is off its box by {off} px")
+    elif any(abs(v) > 3 for v in off.values()): errs.append(f"{label}: the painted board is off its box by {off} px")
     return errs
 
 async def check_board_painted(browser):
@@ -2393,6 +2521,9 @@ async def check_hero(browser):
     errs += [f"weather: {e}" for e in await check_weather(browser)]
     errs += [f"foot: {e}" for e in await check_ruler_foot(browser)]
     errs += [f"board words: {e}" for e in await check_board_legible(browser)]
+    errs += [f"board: {e}" for e in await check_board_cream(browser)]
+    errs += [f"holders: {e}" for e in await check_holders(browser)]
+    errs += [f"sheets: {e}" for e in await check_sheet_cards(browser)]
     errs += [f"notices: {e}" for e in await check_avisos(browser)]
     errs += [f"live delay: {e}" for e in await check_retards(browser)]
     errs += [f"time: {e}" for e in await check_hora(browser)]
@@ -2406,7 +2537,6 @@ async def check_hero(browser):
     if b["rows"] != want: errs.append(f"at 21:30 from Reus the board reads {b['rows']}, expected today's AVE and tomorrow's first regional {want}")
     if b["dep"] != "22:17" or r["knob"] != 1337: errs.append(f"at 21:30 from Reus the train shown is {b['dep']} with the knob at {r['knob']}, expected the 22:17 AVE (1337)")
     if b["soon"] != "en 47 min": errs.append(f"at 21:30 from Reus .soon reads «{b['soon']}», expected «en 47 min»")
-    if "Avui ja no queden regionals" not in b["info"]: errs.append("at 21:30 from Reus the board does not say «Avui ja no queden regionals»")
     errs += [f"at 21:30 from Reus: {e}" for e in buy_link(b, CAMP_ID, SANTS_ID, "28/09/2026")]
     # picking tomorrow's trip keeps it tomorrow's: never today's 05:36, long gone
     await page.click("#board .tt"); await page.wait_for_timeout(300)
@@ -2435,7 +2565,7 @@ async def check_hero(browser):
           return {dx: Math.abs((r.left + r.right) / 2 - (s.left + s.right) / 2), gap: s.top - r.bottom, left: r.left, right: r.right - innerWidth,
                   word: getComputedStyle(w).visibility, name: a.getAttribute('aria-label'), h: st.getPropertyValue('--h').trim(), m: st.getPropertyValue('--m').trim()}; })()""")
         if not c: errs.append(f"{w}x{h} at 23:10, away from now: no clock on the ruler"); await page.close(); continue
-        if c["dx"] > 3 or not -4 < c["gap"] < 6: errs.append(f"{w}x{h} at 23:10: the clock does not stand on the line of «ara» (off by {c['dx']:.1f} px, {c['gap']:.1f} px above it)")
+        if c["dx"] > 3 or not -6 < c["gap"] < 6: errs.append(f"{w}x{h} at 23:10: the clock does not stand on the line of «ara» (off by {c['dx']:.1f} px, {c['gap']:.1f} px above it)")
         if c["left"] < 0 or c["right"] > 0: errs.append(f"{w}x{h} at 23:10: the clock leaves the screen")
         if c["word"] != "hidden": errs.append(f"{w}x{h} at 23:10: the word «ara» still shows under the clock")
         if c["name"] != "Tornar a ara": errs.append(f"{w}x{h} at 23:10: the clock is called «{c['name']}», expected «Tornar a ara» for a screen reader")
@@ -2447,9 +2577,8 @@ async def check_hero(browser):
     # at 23:30 no train is left today: tomorrow's first ones, and the board says so
     page = await hero_page(browser, at="2026-09-28T21:30:00Z")
     b = await page.evaluate(BOARD)
-    want = ["AV 05:50 el pròxim → 06:22 fins a Camp de Tarragona", "R15 06:33 després → 08:03"]
+    want = ["AV 05:50 demà → 06:22 fins a Camp de Tarragona", "R15 06:33 després → 08:03"]
     if b["rows"] != want: errs.append(f"at 23:30 the board reads {b['rows']}, expected tomorrow's first trips {want}")
-    if "Avui ja no en queden" not in b["info"]: errs.append("at 23:30 the board does not say «Avui ja no en queden · demà»")
     dia = await page.evaluate("document.querySelector('.tk .fecha')?.dataset.dia")
     if dia != "2026-09-29": errs.append(f"at 23:30, with tomorrow's trains on the board, the stub is printed with the day {dia}, expected 2026-09-29")
     errs += [f"at 23:30: {e}" for e in buy_link(b, "71801", CAMP_ID, "29/09/2026")]
@@ -2458,7 +2587,7 @@ async def check_hero(browser):
 
 # «Avui · Un altre dia» (B3, Àlex 15-10; «Demà» became «Dia» on 22-11, option A, and «Un altre dia» that evening, C): two tear-off calendar sheets over the ruler, hanging
 # from one cardboard that prints the month in dots (drawing A, Àlex 15-10; the sheets lost their weekday, H2 18-10). The
-# day looked at is pressed flat, the other raised; «un altre dia» (a tiny wall calendar in colour until a day is chosen) opens a calendar of the days with a timetable (#dies) and, once
+# day looked at hangs straight, the other swings out from the pad (23-12; a hard shadow until then); «un altre dia» (a tiny wall calendar in colour until a day is chosen) opens a calendar of the days with a timetable (#dies) and, once
 # a day is chosen, carries its number: that day's train at this time of day with that day's ruler. «Avui» goes back to now
 # the trains on the ruler: a line each, or one band for a run of them (Àlex 03-12, `trams`), whose count is its data-n;
 # the line of the train shown drawn on a band (data-band) is one of the band's
@@ -2467,7 +2596,7 @@ TRAINS = """(() => document.querySelectorAll('#ticks i:not([data-band])').length
 DAYS = """(() => { const f = [...document.querySelectorAll('#days .full')], t = document.getElementById('t'), n = s => s.replace(/\\s+/g, ' ').trim();
   const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
   return {sheets: f.map(b => ({dia: b.dataset.dia, text: n(b.textContent), pressed: b.getAttribute('aria-pressed'), name: b.getAttribute('aria-label'),
-            shadow: getComputedStyle(b).filter, cal: !!b.querySelector('.pp svg.cal'), mark: b.classList.contains('on') && getComputedStyle(b, '::after').content !== 'none', inCap: !!b.closest('#cap'), ...box(b)})),
+            shadow: getComputedStyle(b).filter, tilt: getComputedStyle(b.querySelector('.pp')).transform !== 'none', cal: !!b.querySelector('.pp svg.cal'), mark: b.classList.contains('on') && getComputedStyle(b, '::after').content !== 'none', inCap: !!b.closest('#cap'), ...box(b)})),
           head: document.querySelector('#days .taco svg')?.dataset.t ?? null,
           focus: document.activeElement?.dataset?.dia ?? document.activeElement?.dataset?.day ?? null, ticks: (""" + TRAINS + """)(), on: [...document.querySelectorAll('#ticks i.on')].length,
           knob: +t.value, nowline: !!document.querySelector('.nowline'), clock: !document.getElementById('nowBtn').hidden,
@@ -2479,12 +2608,12 @@ DAYS = """(() => { const f = [...document.querySelectorAll('#days .full')], t = 
 HITS = """[...document.querySelectorAll('#days .full')].map(b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2; let n = 0;
   for(let y = r.top - 30; y < r.bottom + 30; y++) if(document.elementFromPoint(x, y)?.closest('.full') === b) n++; return n; })"""
 
-async def closed(page):
+async def closed(page, sheet="dies"):
     # the calendar leaves the way paper would (sheet.ts): wait until it has closed. Up to 40 s: with the window painted
     # in layers (22-12) a slow runner took more than 10, the ruler behind stayed inert, End scrolled the page instead
     # and the hero went under the table
     for _ in range(200):
-        if not await page.evaluate("document.getElementById('dies').open"): return True
+        if not await page.evaluate(f"document.getElementById('{sheet}').open"): return True
         await page.wait_for_timeout(200)
     return False
 
@@ -2500,7 +2629,7 @@ async def check_days(browser):
         if d["head"] != "SETEMBRE 2026": errs.append(f"{w}x{h}: the pad prints «{d['head']}» on its cardboard")
         # on a phone the days are flat tabs heading the board (P2 on one line, Àlex 19-10): «Agafa’l» is the one thing
         # raised, and the day looked at is underlined
-        if w > 600 and ("drop-shadow" in d["sheets"][0]["shadow"] or "drop-shadow" not in d["sheets"][1]["shadow"]): errs.append(f"{w}x{h}: «Avui» should lie flat and «Un altre dia» be raised (shadows {d['sheets'][0]['shadow']} / {d['sheets'][1]['shadow']})")
+        if w > 600 and [x["tilt"] for x in d["sheets"]] != [False, True]: errs.append(f"{w}x{h}: «Avui» should hang straight and «Un altre dia» swing out from the pad (tilted: {[x['tilt'] for x in d['sheets']]})")
         if w < 600 and (not all(x["inCap"] for x in d["sheets"]) or any("drop-shadow" in x["shadow"] for x in d["sheets"]) or [x["mark"] for x in d["sheets"]] != [True, False]): errs.append(f"{w}x{h}: over the board «Avui» should be underlined and neither day raised (in the head {[x['inCap'] for x in d['sheets']]}, marks {[x['mark'] for x in d['sheets']]}, shadows {[x['shadow'] for x in d['sheets']]})")
         if w < 600:
             hits = await page.evaluate(HITS)
@@ -2529,6 +2658,10 @@ async def check_days(browser):
         if w > 600:
             if b["rows"][0] != "R15 10:03 demà → 11:33": errs.append(f"{w}x{h}: tomorrow at 10:00, the board reads {b['rows']}, expected «R15 10:03 demà → 11:33» first")
             errs += [f"{w}x{h} tomorrow: {e}" for e in buy_link(b, SANTS_ID, REUS_TOWN, "29/09/2026")]
+        # a focus put somewhere else as soon as the calendar is gone stays there: its close event comes a task later
+        await page.click('#days .full[data-dia="dia"]'); await page.wait_for_timeout(300)
+        after = await page.evaluate("() => { document.getElementById('dies').close(); document.getElementById('t').focus(); return new Promise(r => setTimeout(() => r(document.activeElement?.id), 200)); }")
+        if after != "t": errs.append(f"{w}x{h}: a focus put on the ruler right after the calendar closes is taken away (now on «{after}»)")
         # the ruler keeps to that day: its last train is that day's
         await page.focus("#t")
         if not await page.evaluate("document.activeElement?.id === 't'"): errs.append(f"{w}x{h}: after the calendar closes the ruler takes no focus"); await page.close(); continue
@@ -2565,12 +2698,12 @@ async def check_days(browser):
 TALONS = """(() => { const box = e => { const r = e.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
   const n = s => s.replace(/\\s+/g, ' ').trim();
   return {stubs: [...document.querySelectorAll('#talons .talo, #board .talo')].map(a => ({cls: a.classList[1], tag: a.tagName, text: n(a.textContent), href: a.href ?? null, tab: a.target ?? null,
-            label: a.getAttribute('aria-label'), shadow: getComputedStyle(a).filter, wrap: a.querySelector('.in').getBoundingClientRect().height,
+            label: a.getAttribute('aria-label'), hold: parseFloat(getComputedStyle(a).paddingLeft), wrap: a.querySelector('.in').getBoundingClientRect().height,
             lines: (v => { const r = document.createRange(); r.selectNodeContents(v); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; })(a.querySelector('.vb') ?? a.querySelector('.in > span:last-child')),
             clip: getComputedStyle(a.querySelector('.in')).clipPath, dash: getComputedStyle(a.querySelector('i')).borderRightStyle, holes: getComputedStyle(a.querySelector('i')).backgroundImage, inCap: !!a.closest('#cap'), ...box(a)})),
           sheets: [...document.querySelectorAll('#days .full')].map(box), track: box(document.querySelector('.track')),
           ara: (l => l ? box(l) : null)(document.querySelector('.nowline span')), vw: innerWidth, vh: innerHeight,
-          dep: box(document.getElementById('dep')), win: box(document.getElementById('win')), rows: [...document.querySelectorAll('#board .trip')].map(box),
+          dep: box(document.getElementById('dep')), win: box(document.getElementById('win')), board: box(document.getElementById('sortides')), rows: [...document.querySelectorAll('#board .trip')].map(box),
           sub: getComputedStyle(document.querySelector('.sub')).display, lbl: getComputedStyle(document.getElementById('lbl')).display,
           route: box(document.querySelector('.tk .route')), tk: box(document.querySelector('.tk')), onTicket: !!document.querySelector('.tk #days'),
           fecha: getComputedStyle(document.querySelector('.tk .fecha')).display, taco: getComputedStyle(document.querySelector('#days .taco')).display,
@@ -2587,7 +2720,7 @@ async def check_talons(browser):
     sheet). The ticket as it was, with its printed date. Raised, on one line, a finger big, inside the screen and clear
     of what is around it, from 320 px to the phone held sideways. Since 05-11 (Àlex: B of three, with his word) the
     phone's stub says «Agafa’l», a wagon behind its dotted line: a button that opens the train's sheet, as the time does. On a 390 × 726 phone (an iPhone with Safari's bars)
-    the window is at least 265 px tall, as before the day pad, day and night."""
+    the window is as tall as before the board of flaps (295 px at 390 x 726), day and night."""
     errs = []
     for w, h in ((1440, 900), (1280, 800), (1920, 1080), (390, 844), (390, 726), (360, 740), (320, 568), (844, 390)):
         page = await hero_page(browser, w, h)
@@ -2596,12 +2729,11 @@ async def check_talons(browser):
         c = t["stubs"][0]
         if not phone and ("venta.renfe.com" not in (c["href"] or "") or c["tab"] != "_blank" or "Renfe" not in (c["label"] or "")): errs.append(f"{w}x{h}: «Compra» is not a link to Renfe in a new tab ({c})")
         if phone and (c["tag"] != "BUTTON" or c["href"] or "Obre el tren de les" not in (c["label"] or "")): errs.append(f"{w}x{h}: «Agafa’l» is not a button naming the train ({c})")
-        if "drop-shadow" not in c["shadow"]: errs.append(f"{w}x{h}: «{word}» is not raised ({c['shadow']})")
         # its verb on one line (on a desktop, since 22-11, the printed train stands over it: two lines by design)
         if c["lines"] != 1 or c["wrap"] > (4.2 if not phone else 3.2) * t["rem"] + 2: errs.append(f"{w}x{h}: «{word}» breaks in two lines ({c['lines']} lines, {c['wrap']:.0f} px)")
-        # torn off its ticket along the perforation (Àlex 06-11, option B): a torn left edge, a row of holes for the dashed line
-        if not c["clip"].startswith("polygon") or c["dash"] != "none" or "radial-gradient" not in c["holes"]:
-            errs.append(f"{w}x{h}: «{word}» is not torn along a perforation (clip {c['clip'][:30]}, line {c['dash']}, {c['holes'][:30]})")
+        # a card cut straight in a holder of the wall (Àlex 23-12, option B; how the holder looks, check_holders), with a row of holes for its dashed line
+        if c["hold"] < 3 or c["clip"] != "none" or c["dash"] != "none" or "radial-gradient" not in c["holes"]:
+            errs.append(f"{w}x{h}: «{word}» is not a straight card in its holder (holder {c['hold']} px, clip {c['clip'][:30]}, line {c['dash']}, {c['holes'][:30]})")
         if c["l"] < 0 or c["r"] > t["vw"] or c["b"] > t["vh"]: errs.append(f"{w}x{h}: «{word}» leaves the screen ({c})")
         for name, o in [("the window", t["win"])] + [("a row of the board", y) for y in t["rows"]] + [("the ruler", t["track"]), ("«ara»", t["ara"])]:
             if o and overlap(c, o): errs.append(f"{w}x{h}: «{word}» covers {name}")
@@ -2610,8 +2742,11 @@ async def check_talons(browser):
         if t["onTicket"] or t["fecha"] == "none": errs.append(f"{w}x{h}: the ticket lost its printed date or holds the days")
         if not phone:
             if c["inCap"]: errs.append(f"{w}x{h}: a desktop has «{word}» heading the board")
-            if c["b"] > d["t"] + 2 or d["t"] - c["b"] > 3 * t["rem"] or c["l"] >= d["r"] or d["l"] >= c["r"]:
-                errs.append(f"{w}x{h}: «{word}» is not just over the time (stub {c['l']:.0f}–{c['r']:.0f} × {c['t']:.0f}–{c['b']:.0f}, time {d['l']:.0f}–{d['r']:.0f} from {d['t']:.0f})")
+            # its holder stands beside the board, level with the highlighted time (23-12), and the pad hangs at its left
+            q = t["board"]
+            if not 0 < c["l"] - q["r"] <= 1.2 * t["rem"] or c["t"] < q["t"] - .5 * t["rem"] or c["t"] > d["b"]:
+                errs.append(f"{w}x{h}: «{word}» does not stand beside the board, by the time (stub {c['l']:.0f}–{c['r']:.0f} × {c['t']:.0f}–{c['b']:.0f}, board to {q['r']:.0f} from {q['t']:.0f})")
+            if any(x["r"] > q["l"] + 1 or x["b"] > q["b"] for x in t["sheets"]): errs.append(f"{w}x{h}: the day pad does not hang beside the board, at its left")
             if t["taco"] == "none": errs.append(f"{w}x{h}: a desktop lost its day pad")
         else:
             sh, rows = t["sheets"], t["rows"]
@@ -2633,19 +2768,25 @@ async def check_talons(browser):
             if overlap(t["tk"], t["win"]): errs.append(f"{w}x{h}: the ticket covers the window")
             if t["win"]["b"] - t["win"]["t"] < 120: errs.append(f"{w}x{h}: the window is a slit ({t['win']['b'] - t['win']['t']:.0f} px tall)")
         await page.close()
-    # the window first: on a 390 × 726 phone at least as tall as before the day pad (265 px), day and night
-    for at in ("2026-09-28T08:00:00Z", "2026-09-28T21:30:00Z"):
-        page = await hero_page(browser, 390, 726, at=at)
-        win = await page.evaluate("document.getElementById('win').getBoundingClientRect().height")
-        if win < 265: errs.append(f"390x726 at {at}: the window is {win:.0f} px tall, under 265")
-        await page.close()
-    # a long town name breaks the ticket's route in two lines: the ticket stays on the screen
-    for w, h in ((390, 844), (320, 568), (844, 390)):
+    # the window first: on a phone at least as tall as before the departures were a board (23-12), day and night
+    for w, h, least in ((390, 726, 295), (375, 548, 150), (320, 568, 193)):
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T21:30:00Z"):
+            page = await hero_page(browser, w, h, at=at)
+            win = await page.evaluate("document.getElementById('win').getBoundingClientRect().height")
+            if win < least: errs.append(f"{w}x{h} at {at}: the window is {win:.0f} px tall, under {least}")
+            await page.close()
+    # a long town name breaks the ticket's route in two lines, never three: the ticket stays on the screen
+    for w, h in ((1440, 900), (1280, 800), (390, 844), (320, 568), (844, 390)):
         page = await hero_page(browser, w, h)
         e = await choose_town(page, "R16", "65420"); await page.wait_for_timeout(600)
         if e: errs += [f"{w}x{h}: {x}" for x in e]
         else:
-            r = await page.evaluate("(() => ({tk: document.querySelector('.tk').getBoundingClientRect().right, vw: innerWidth}))()")
+            r = await page.evaluate("(() => ({tk: document.querySelector('.tk').getBoundingClientRect().right, vw: innerWidth, lines: document.querySelector('.tk .town').getClientRects().length > 1 ? 9 : Math.round(document.querySelector('.tk .town').getBoundingClientRect().height / document.querySelector('.tk .bcn').getBoundingClientRect().height)}))()")
+            if r["lines"] > 1: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the town alone breaks in {r['lines']} lines on the ticket")
+            # a system that rounds every letter to whole pixels writes it some 3 % wider (GitHub's runner did, 23-12): room for that
+            room = await page.evaluate("""(() => { const t = document.querySelector('.tk .town'), line = parseFloat(getComputedStyle(document.querySelector('.tk .route')).maxWidth);
+              t.style.whiteSpace = 'nowrap'; const need = t.getBoundingClientRect().width; t.style.whiteSpace = ''; return line / need; })()""")
+            if room < 1.04: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: its line has {(room - 1) * 100:.1f} % to spare, under 4 %")   # 3 % broke it; on the runner itself, already wider, some 4.6 % is left
             if r["tk"] > r["vw"]: errs.append(f"{w}x{h}, L'Hospitalet de l'Infant: the ticket leaves the screen (to {r['tk']:.0f} of {r['vw']})")
         await page.close()
     # «Recorda» (04-11, Àlex: option A): with a train far enough away (the day's last, picked on the ruler), a desktop
@@ -2662,7 +2803,7 @@ async def check_talons(browser):
                 r = t["stubs"][1]
                 q = await page.evaluate("(a => ({path: new URL(a.href).pathname, download: a.hasAttribute('download')}))(document.querySelector('.talo.recorda'))")
                 if q["path"] != "/api/calendari" or not q["download"]: errs.append(f"{w}x{h}: «Recorda» does not download the train's calendar file ({q})")
-                if "drop-shadow" not in r["shadow"]: errs.append(f"{w}x{h}: «Recorda» is not raised")
+                if abs(r["l"] - t["stubs"][0]["l"]) > 1 or abs(r["r"] - t["stubs"][0]["r"]) > 1: errs.append(f"{w}x{h}: «Recorda» and «Compra» are not as wide as each other")
                 if r["lines"] != 1 or r["wrap"] > 4.2 * t["rem"] + 2: errs.append(f"{w}x{h}: «Recorda» breaks in two lines ({r['lines']} lines, {r['wrap']:.0f} px)")
                 if r["r"] > t["vw"]: errs.append(f"{w}x{h}: «Recorda» leaves the screen")
                 for name, o in [("the window", t["win"])] + [("a row of the board", y) for y in t["rows"]] + [("the ruler", t["track"])]:
@@ -2713,7 +2854,7 @@ BOARD = """(() => { const n = s => s.replace(/\\s+/g, ' ').trim(), rows = [...do
 RULER = """(() => { const TRAINS = """ + TRAINS + """, t = document.getElementById('t'), line = document.querySelector('.nowline');
   const look = i => { const c = getComputedStyle(i); return [c.width, c.height, c.borderRadius, c.backgroundColor, c.opacity].join(); };
   return {ticks: TRAINS(), bands: document.querySelectorAll('#ticks .band').length, looks: new Set([...document.querySelectorAll('#ticks i:not(.on)')].map(look)).size, knob: +t.value,
-          text: t.getAttribute('aria-valuetext'), now: line ? line.textContent.trim() : null, nowAt: line ? parseFloat(line.style.left) : null,
+          text: t.getAttribute('aria-valuetext'), now: line ? line.textContent.trim() : null, nowAt: line ? parseFloat(line.style.left) : null, junt: !!line?.classList.contains('junt'),
           head: document.querySelector('.rulerHead').innerText, dep: document.getElementById('dep').textContent}; })()"""
 
 async def check_hero_ruler(page):
@@ -2725,7 +2866,8 @@ async def check_hero_ruler(page):
     if r["bands"]: errs.append(f"Reus has {r['bands']} bands on the ruler, expected none: a line per train, as before the bands")
     if r["knob"] != 603: errs.append(f"the knob stands at minute {r['knob']}, expected 603 (the train shown, 10:03)")
     if r["now"] != "ara": errs.append(f"the ruler's now mark reads «{r['now']}», expected a thin line with «ara»")
-    elif abs(r["nowAt"] - (600 - 300) / (1439 - 300) * 100) > .1: errs.append(f"«ara» stands at {r['nowAt']}%, not at 10:00")
+    # (the next train leaves in 3 min: its cursor would cover the line, so the word stands on the cursor, 23-12)
+    elif not r["junt"] or abs(r["nowAt"] - (603 - 300) / (1439 - 300) * 100) > .1: errs.append(f"«ara» stands at {r['nowAt']}% (on the cursor: {r['junt']}), not on the 10:03's cursor")
     import re
     if re.search(r"\d\d:\d\d|Son las|Són les|Ahora|Ara", r["head"]): errs.append(f"the ruler still has a heading with the time: «{r['head']}»")
     await page.focus("#t")
@@ -2749,9 +2891,9 @@ HOURS = """(() => { const row = document.querySelector('.hours'), c = getCompute
   return {color: c, row: box(row), labels: [...row.querySelectorAll('span')].map(box)}; })()"""
 
 async def check_text_sun(browser):
-    """The small cream letters on the wall (the subtitle, the board's rows, the phone's line under its times) read when the sun
+    """The small letters on the wall (the subtitle, the board's rows, the phone's line under its times) read when the sun
     comes in (Àlex 08-11: in the afternoon its white patch on the seats hid «el pròxim» and the subtitle): the wall
-    behind each, with the texts hidden, against the text's colour, its brighter pixels (p90), at least 3:1 (with
+    behind each, with the texts hidden, against the text's colour, its brighter pixels (p90; for ink, its darker ones, p10), at least 3:1 (with
     their shadow they read as large text). Morning and afternoon, desk and phone."""
     errs = []
     for w, h in ((1440, 900), (390, 844)):
@@ -2769,8 +2911,9 @@ async def check_text_sun(browser):
                 x0, y0, x1, y1 = (int(v) for v in b["box"])
                 wall = sorted(luminance(shot.getpixel((x, y))) for x in range(max(0, x0), min(w, x1), 2) for y in range(max(0, y0), min(h, y1), 2))
                 if not wall: continue
-                bright = wall[int(.9 * len(wall)) - 1]
-                ratio = (luminance(b["color"]) + .05) / (bright + .05)
+                ink = luminance(b["color"]); dark = ink < wall[len(wall) // 2]   # the board's words are ink on cream since 23-12
+                worst = wall[int((.1 if dark else .9) * (len(wall) - 1))]
+                ratio = (max(ink, worst) + .05) / (min(ink, worst) + .05)
                 if ratio < 3: errs.append(f"{w}x{h} at {at[11:16]} UTC: «{b['name']}» stands at {ratio:.1f}:1 against the sunlit wall behind it (≥ 3:1)")
             await page.close()
     return errs
@@ -2825,6 +2968,104 @@ async def check_board_legible(browser):
     await page.close()
     return errs
 
+# the words printed on the boards and cards, and a patch of the board clear of them all (its foot, left of the pills)
+CREAM = """(() => { const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const seen = e => e.getClientRects().length && e.textContent.trim() && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > 0;
+  const words = [...document.querySelectorAll('#board .w > *, #board .tt .w, #board .st, #board .nota, #board .lloc, #board .seg, #board .rec .s')].filter(seen);
+  return {board: box(document.querySelector('#sortides')), rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    cells: [...document.querySelectorAll('.plafo .cells i')].filter(e => e.getClientRects().length).map(box), name: [...document.querySelectorAll('.celes i')].map(box),
+    words: words.map(e => ({what: e.textContent.replace(/\\s+/g, ' ').trim().slice(0, 24), color: getComputedStyle(e).color.match(/[\\d.]+/g).slice(0, 3).map(Number), box: box(e)}))}; })()"""
+
+async def check_board_cream(browser):
+    """The departures' board and the name's are part of the wall (Àlex 23-12, option B of three): cream like the window's
+    frame, with blue cells like the seats, never the near-black box. Its words are in ink and read at 4.5:1 on it, the
+    small ones too, by day, at dusk and at night; and at night the cream dims with the carriage, it does not shine."""
+    errs = []
+    # held sideways, the window's foot is the screen's: the cream was read off the seat and came out mauve (23-12)
+    for w, h in ((1440, 900), (390, 844), (844, 390)):
+        light = {}
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z")[:1 if w == 844 else 3]:
+            page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
+            c = await page.evaluate(CREAM)
+            await page.add_style_tag(content="#board, .brand, .talons, .days{visibility:hidden !important}"); await page.wait_for_timeout(300)
+            shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
+            def patch(x0, y0, x1, y1):
+                px = [shot.getpixel((x, y)) for x in range(int(x0), max(int(x0) + 1, int(x1))) for y in range(int(y0), max(int(y0) + 1, int(y1)))]
+                return tuple(sorted(p[i] for p in px)[len(px) // 2] for i in range(3))
+            l, t, r, b = c["board"]; key = f"{w}x{h} at {at[11:16]} UTC"
+            panel = patch(l + .3 * (r - l), b - .62 * c["rem"], l + .7 * (r - l), b - .4 * c["rem"]); light[at] = luminance(panel)
+            if not (panel[0] > 1.28 * panel[2] and light[at] > .17): errs.append(f"{key}: the board's panel is {panel}, expected the wall's cream")
+            for name, cells in (("the board", c["cells"]), ("the name", c["name"])):
+                x0, y0, x1, y1 = cells[0]; k = patch(x0 + .3 * (x1 - x0), y0 + .2 * (y1 - y0), x1 - .3 * (x1 - x0), y0 + .4 * (y1 - y0))
+                if not (k[2] > k[0] + 12 and luminance(k) < .12): errs.append(f"{key}: a cell of {name} is {k}, expected the seats' blue")
+            for word in c["words"]:
+                x0, y0, x1, y1 = word["box"]; behind = sorted(luminance(shot.getpixel((x, y))) for x in range(int(x0), int(x1), 2) for y in range(int(y0), int(y1), 2))
+                a, z = luminance(word["color"]) + .05, behind[int(.1 * len(behind))] + .05
+                ratio = max(a, z) / min(a, z)
+                if ratio < 4.5 or a > z: errs.append(f"{key}: «{word['what']}» reads at {ratio:.1f}:1 {'light' if a > z else 'in ink'} on the board, expected ink at 4.5:1")
+            await page.close()
+        if len(light) < 3: continue
+        day, _, night = light.values()
+        if night > .62 * day: errs.append(f"{w}x{h}: at night the board's cream is {night / day:.2f} of the day's, expected it to dim with the carriage (≤ .62)")
+    return errs
+
+HOLDERS = """(() => { const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  return {board: box(document.querySelector('#sortides')), rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    all: [...document.querySelectorAll('.tk, #talons .talo')].map(e => ({what: e.classList[1] ?? 'ticket', hold: box(e), card: box(e.querySelector('.pp, .in')), turn: getComputedStyle(e).transform}))}; })()"""
+
+async def check_holders(browser):
+    """What is paper on the wall stands in a holder let into it (Àlex 23-12, option B of three: he saw no fit between the
+    board and the tickets): the route, «Compra», «Recorda» and the phone's «Agafa’l» are cards, straight, each in a frame
+    of the board's own cream all round it, at every hour; and at night the cards dim with the carriage."""
+    errs = []
+    for w, h in ((1440, 900), (390, 844)):
+        paper = []
+        for at in ("2026-09-28T08:00:00Z", "2026-09-28T17:35:00Z", "2026-09-28T19:30:00Z"):
+            page = await hero_page(browser, w, h, at); await page.wait_for_timeout(1500)
+            c = await page.evaluate(HOLDERS); key = f"{w}x{h} at {at[11:16]} UTC"
+            shot = Image.open(io.BytesIO(await page.screenshot())).convert("RGB")
+            def patch(x0, y0, x1, y1):
+                px = [shot.getpixel((min(w - 1, x), min(h - 1, y))) for x in range(int(x0), max(int(x0) + 1, int(x1))) for y in range(int(y0), max(int(y0) + 1, int(y1)))]
+                return tuple(sorted(p[i] for p in px)[len(px) // 2] for i in range(3))
+            l, t, r, b = c["board"]; panel = patch(l + .3 * (r - l), b - .62 * c["rem"], l + .7 * (r - l), b - .4 * c["rem"])
+            if len(c["all"]) < 2: errs.append(f"{key}: {len(c['all'])} cards on the wall, expected the route's and a stub's")
+            for k in c["all"]:
+                (hl, ht, hr, hb), (l, t, r, b) = k["hold"], k["card"]
+                if k["turn"] not in ("none", "matrix(1, 0, 0, 1, 0, 0)"): errs.append(f"{key}: «{k['what']}» stands crooked in its holder ({k['turn']})")
+                rims = (l - hl, t - ht, hr - r, hb - b)
+                if k["what"] == "ticket": paper.append((at, luminance(patch(r - 9, t + 6, r - 3, b - 6))))
+                if not all(3 <= x <= 16 for x in rims): errs.append(f"{key}: the holder of «{k['what']}» shows {[round(x, 1) for x in rims]} px round its card, expected 3 to 16"); continue
+                for side, px in (("left", patch(hl + 1.5, t + 4, l - 1, b - 4)), ("right", patch(r + 1, t + 4, hr - 1.5, b - 4)), ("foot", patch(l + 4, b + 1, r - 4, hb - 1.5))):
+                    far = max(abs(a - z) for a, z in zip(px, panel))
+                    if far > 48: errs.append(f"{key}: the holder of «{k['what']}» is {px} at its {side}, the board {panel}: not the same piece")
+            await page.close()
+        day, _, night = [p for _, p in paper]
+        if night > .85 * day: errs.append(f"{w}x{h}: at night the ticket is {night / day:.2f} of the day's light, expected it to dim (≤ .85)")
+    return errs
+
+CARD = """(q => { const e = document.querySelector(q), sheet = e.closest('.sheet, .pliego'), c = getComputedStyle(e), s = getComputedStyle(sheet);
+  return {cut: c.clipPath, paper: c.backgroundColor, turn: s.transform, shadow: s.filter, wall: getComputedStyle(document.querySelector('.tk .pp')).backgroundColor}; })"""
+
+async def check_sheet_cards(browser):
+    """The sheets are the wall's cards, brought near (Àlex 23-12, option B): the same paper, cut straight, level, over a
+    soft shadow, never scissored paper on a hard one; and in the train's, «Compra a Renfe» is the blue of the flaps."""
+    errs = []
+    for w, h, sheets in ((1440, 900, ((".tk .town", "#selp .pp"), ('#days .full[data-dia="dia"]', "#dies .pp"))), (390, 844, (("#talons .talo", "#detalle .cos"),))):
+        page = await hero_page(browser, w, h)
+        for press, card in sheets:
+            await page.click(press); await page.wait_for_timeout(500); c = await page.evaluate(CARD, card)
+            blur = [float(x) for x in re.findall(r"([\d.]+)px", c["shadow"])]
+            if c["cut"] != "none": errs.append(f"{card}: its edge is cut by hand, expected straight")
+            if c["paper"] != c["wall"]: errs.append(f"{card}: its paper is {c['paper']}, the wall's cards {c['wall']}")
+            if c["turn"] not in ("none", "matrix(1, 0, 0, 1, 0, 0)"): errs.append(f"{card}: it lies crooked ({c['turn']})")
+            if len(blur) < 3 or blur[2] < 6: errs.append(f"{card}: its shadow is hard ({c['shadow']})")
+            if "detalle" in card:
+                r, g, b = [int(x) for x in re.findall(r"\d+", await page.evaluate("getComputedStyle(document.querySelector('#detalle .comprar')).backgroundColor"))[:3]]
+                if not b > r + 20: errs.append(f"«Compra a Renfe» is rgb({r}, {g}, {b}), expected the flaps' blue")
+            await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
+        await page.close()
+    return errs
+
 async def check_ruler_foot(browser):
     """The foot of the hero: the ruler's hours read against the painted wall at its brightest (10:00, AA: 4.5:1, the
     foot of the wall in shadow), and on a phone the hours and «Què és» keep clear of the safe area at the
@@ -2877,13 +3118,13 @@ async def check_hero_board(page):
         ok = await page.evaluate(f"(() => {{ const b = [...document.querySelectorAll('#board button.tt')].find(b => b.querySelector('.t').textContent === '{time}'); if(b) b.click(); return !!b; }})()")
         await page.wait_for_timeout(300); return ok
     if not await choose("10:36"): return errs + ["the R15 at 10:36 is not a button"]
-    await expect("after choosing the 10:36", ["R15 10:36 el pròxim → 12:07", "AV 11:00 després → 11:44 des de Camp de Tarragona"], "10:36", "", ("71400", "71801", "28/09/2026"))
+    await expect("after choosing the 10:36", ["R15 10:36 surt, en 36 min → 12:07", "AV 11:00 des de Camp de Tarragona → 11:44"], "10:36", "en 36 min", ("71400", "71801", "28/09/2026"))
     await page.click("#nowBtn"); await page.wait_for_timeout(300)
     await page.click(".tk .swap"); await page.wait_for_timeout(300)
     if not await choose("11:03"): return errs + ["the R15 at 11:03 is not a button"]
-    await expect("after choosing the 11:03", ["R15 11:03 el pròxim → 12:33", "AV 12:00 després → 12:31 fins a Camp de Tarragona"], "11:03", "")
+    await expect("after choosing the 11:03", ["R15 11:03 surt, en 1 h 3 min → 12:33", "AV 12:00 després → 12:31 a Camp de Tarragona"], "11:03", "en 1 h 3 min")
     if not await choose("12:00"): return errs + ["the AVE at 12:00 is not a button"]
-    b = await expect("after choosing the AVE", ["AV 12:00 el pròxim → 12:31 fins a Camp de Tarragona", "R14 12:03 després → 13:33"], "12:00", "", ("71801", "04104", "28/09/2026"))
+    b = await expect("after choosing the AVE", ["AV 12:00 surt, en 2 h → 12:31 fins a Camp de Tarragona", "R14 12:03 després → 13:33"], "12:00", "en 2 h", ("71801", "04104", "28/09/2026"))
     if "AV " not in b["aviso"] or "Camp de Tarragona" not in b["aviso"]: errs.append(f"choosing the AV, the live region does not say it is an AV to Camp de Tarragona («{b['aviso']}»)")
     await page.click("#nowBtn"); await page.wait_for_timeout(300)
     return errs
@@ -2922,7 +3163,6 @@ async def check_hero_ticket(page):
     errs = []
     t = await page.evaluate(TICKET)
     if t["n"] != 1: return [f"{t['n']} tickets in the hero, expected one"]
-    if not t["text"].startswith("Bitllet"): errs.append(f"the ticket reads «{t['text']}», expected «Bitllet …»")
     if t["route"] != "Sants → Reus": errs.append(f"the ticket's route reads «{t['route']}», expected «Sants → Reus»")
     if t["swap"] != 3: return errs + [f"the ticket's swap (.tk .swap) is not the three arrows of a printed ticket ({t['swap']} drawn)"]
     if t["dia"] != "2026-09-28": errs.append(f"the stub is printed with the day {t['dia']}, expected 2026-09-28 (today)")
@@ -3061,7 +3301,7 @@ JOURNEY = """(() => { const rec = document.querySelector('#board .trip.big .rec'
           tram: getComputedStyle(rec.querySelector('.tram')).display,
           shown: shown.map(s => ({text: s.textContent, side: s.classList.contains('up') ? 'up' : s.classList.contains('down') ? 'down' : '', ...box(s)})),
           titles: [...rec.querySelectorAll('i')].map(i => i.title), rec: box(rec), rem: parseFloat(getComputedStyle(document.documentElement).fontSize), off: rec.classList.contains('off'), hidden: rec.getAttribute('aria-hidden'),
-          win: box(document.getElementById('win')), lead: box(document.querySelector('#board .big .lead')), arr: box(document.querySelector('#board .big .arr'))}; })()"""
+          win: box(document.getElementById('win')), lead: box(document.querySelector('#board .big .w')), arr: box(document.querySelector('#board .big .arr'))}; })()"""
 
 async def check_journey(browser):
     """The big train's route (Àlex 08-10, option A, only on a desktop): in the gap between «compra’l ↗» and the
@@ -3070,7 +3310,7 @@ async def check_journey(browser):
     last two keep their names, the stops between lose their dots under a dotted stretch with «· N parades ·» over it
     (the folded stops as its tooltip). Labels never overlap each other, the board's words, the arrival or the window,
     and two names on the same side keep .8rem apart, so they never read as one (Àlex 08-11, 4A: «Torredembarra» and
-    «Tarragona» stood 8 px apart). No route for the AVE (no stops) nor on a phone."""
+    «Tarragona» stood 8 px apart). The AVE has no stops: its line is bare. No route on a phone."""
     errs, net, day = [], _net(), "2026-09-28"
     def apart(when, j):
         for i, p in enumerate(j["shown"]):
@@ -3120,7 +3360,8 @@ async def check_journey(browser):
     page = await hero_page(browser)
     # Reus → Sants: the AVE from Camp de Tarragona is the big train, and has no stops
     await page.click(".tk .swap"); await page.wait_for_timeout(300)
-    if await page.evaluate(JOURNEY) is not None: errs.append("the AVE (no stops between Camp de Tarragona and Sants) has a route")
+    ave = await page.evaluate(JOURNEY)
+    if ave and (ave["labels"] or ave["dots"]): errs.append(f"the AVE (no stops between Camp de Tarragona and Sants) shows stops: {ave['labels']}")
     await page.close()
     # a long train on a small desktop: Lleida (the R14 at 12:03, 13 stops), at 1024 × 768: folded
     page = await hero_page(browser, 1024, 768)
@@ -3164,7 +3405,7 @@ async def check_wagon(browser):
     lead = "document.querySelector('#board .trip.big .nx')?.textContent.trim()"
     page = await hero_page(browser)
     if (await page.evaluate(WAGON))["wagon"]: errs.append("the next train, still at Sants, has a wagon on its route")
-    if (t := await page.evaluate(lead)) != "el pròxim,": errs.append(f"the next train's board says «{t}», expected «el pròxim,»")
+    if (t := await page.evaluate(lead)) != "el pròxim": errs.append(f"the next train's board says «{t}», expected «el pròxim»")
     await page.evaluate(pick); await page.wait_for_timeout(400)
     # fitJourney places the names on a later frame, and software rendering gives few frames: wait until they are spread
     try: await page.wait_for_function("new Set([...document.querySelectorAll('#board .trip.big .rec .s')].filter(s => !s.hidden).map(s => Math.round(s.getBoundingClientRect().left))).size > 1", timeout=CLICK_MS)
@@ -3192,7 +3433,7 @@ async def check_wagon(browser):
     # a phone: the sheet of the train shown
     page = await hero_page(browser, 390, 844)
     await page.click("#board button.big"); await page.wait_for_timeout(500)
-    if await page.evaluate("!!document.querySelector('#detalle .viatge')"): errs.append("phone: the next train's sheet has a wagon")
+    if await page.evaluate("!!document.querySelector('#detalle .viatge .vago')"): errs.append("phone: the next train's sheet has a wagon")
     await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
     await page.evaluate(pick); await page.wait_for_timeout(400)
     await page.click("#board button.big"); await page.wait_for_timeout(500)
@@ -3686,9 +3927,13 @@ async def check_sheet_holds_page(browser):
     page = await hero_page(browser)
     b, a = await tries(page, 720, ".tk .town", False)
     if a != b: errs.append(f"desktop: with #selp open the page scrolled from {b} to {a}")
-    await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
-    await page.mouse.wheel(0, 300); await page.wait_for_timeout(600)
-    if await page.evaluate("scrollY") == 0: errs.append("desktop: with the chooser closed the wheel no longer scrolls the page")
+    # the wheel once the sheet has gone, and the page read once it has moved: not after fixed times, which a slow runner
+    # outlasts (23-12)
+    await page.keyboard.press("Escape")
+    try:
+        await page.wait_for_function("!document.querySelector('dialog[open]')", timeout=20000)
+        await page.mouse.wheel(0, 300); await page.wait_for_function("scrollY > 0", timeout=20000)
+    except Exception: errs.append("desktop: with the chooser closed the wheel no longer scrolls the page")
     await page.close()
     return errs
 
@@ -3970,6 +4215,10 @@ async def check_paper_motion(browser):
             await page.wait_for_timeout(500)
             # the arrows cross the two ends over to their new places, one over and one under
             for turn in range(2):
+                # pressed again before the first crossing has moved, the ends rightly start from where they still are:
+                # their new places (a slow runner had not drawn one frame of it in 700 ms, 23-12). Wait for it to end
+                try: await page.wait_for_function("!document.getAnimations().some(a => a.id === 'creua')", timeout=40000)
+                except Exception: errs.append(f"{where}, the arrows: the ends never settle"); break
                 await page.evaluate(REC)
                 await tap_at(page, ".tk .swap")
                 # on a slow runner the swap can hold the page's thread for seconds (in desktop it may move the window,
@@ -4037,11 +4286,13 @@ async def check_paper_motion(browser):
 # C of «simplify the phone» (Àlex 24-11): the row in two lines, the times on the first (the arrival on the right) and
 # one sentence under the departure; the ticket without the word «Bitllet», a line lower, its printed date still inside
 PHONE_LOW = """(() => { const errs = [], box = e => e.getBoundingClientRect(), q = s => document.querySelector(s);
-  const row = q('#board .trip.big'), dep = q('#dep'), arr = q('#board .big .arr'), nota = q('#board .big .nota');
+  const row = q('#board .trip.big'), dep = q('#dep'), arr = q('#board .big .arr'), nota = q('#board .big .nota'), pill = q('#board .big .pill');
   if(!row || !nota) return ['no highlighted row with its sentence (.nota)'];
   const d = box(dep), a = box(arr), n = box(nota), r = box(row);
   if(n.top < d.bottom - 2) errs.push(`the sentence (${Math.round(n.top)}) is not under the departure (${Math.round(d.bottom)})`);
-  if(Math.abs(n.left - d.left) > 2) errs.push(`the sentence starts at ${Math.round(n.left)}, not under the departure (${Math.round(d.left)})`);
+  // (since 23-12 the line's pill opens that second line, under the departure, and the sentence follows it)
+  const p = box(pill);
+  if(Math.abs(p.left - d.left) > 3 || n.left < p.right || p.bottom < n.top || p.top > n.bottom) errs.push(`the second line does not start with the pill (${Math.round(p.left)}–${Math.round(p.right)}) under the departure (${Math.round(d.left)}) and the sentence after it (${Math.round(n.left)})`);
   if(a.bottom > n.top + 2) errs.push(`the arrival (${Math.round(a.top)}–${Math.round(a.bottom)}) is not on the first line, over the sentence (${Math.round(n.top)})`);
   if(r.right - a.right > 2) errs.push(`the arrival ends at ${Math.round(a.right)}, not at the row's right (${Math.round(r.right)})`);
   if(row.textContent.includes('›')) errs.push('the row still ends in «›»');
@@ -4084,7 +4335,7 @@ async def check_phone_board(browser):
         b = await tap("#board button.big", when)
         if not b: return
         if not b["open"]: errs.append(f"{when}: the sheet does not open"); return
-        for word in (f"{dep} → {arr}", said, "de viatge", "Compra a Renfe"):
+        for word in (dep, arr, said, "1 h 30 min", "6 parades", "Compra a Renfe"):
             if word not in b["sheet"]: errs.append(f"{when}: the sheet does not say «{word}» («{b['sheet']}»)")
         if b["dep"] != dep: errs.append(f"{when}: the train shown is {b['dep']}, expected {dep}")
         k = b["link"]
@@ -4098,11 +4349,16 @@ async def check_phone_board(browser):
     if b["open"]: errs.append("Esc does not close the sheet")
     elif not b["focus"]: errs.append("after Esc the focus is not back on the big train")
     await sheet("after picking the 11:03", "11:03", "12:33", "Surt en 1 h 3 min", ("0071,71801,71801", "0071,71400,71400", "28/09/2026"))
+    # the next train is on the board too (23-12): «després 11:03», a finger tall; pressed, it is the train shown, no sheet
     await page.keyboard.press("Tab"); await page.keyboard.press("Enter"); await page.wait_for_timeout(300)
     if (await page.evaluate(PHONE))["open"]: errs.append("the close button (Tab, Enter) does not close the sheet")
     await tap("#board button.big", "the backdrop")
     await page.mouse.click(195, 40); await page.wait_for_timeout(300)
     if (await page.evaluate(PHONE))["open"]: errs.append("the backdrop does not close the sheet")
+    if not await closed(page, "detalle"): errs.append("the sheet does not leave")
+    was = await page.evaluate("[document.querySelector('#board .seg')?.textContent.replace(/\\s+/g, ' ').trim(), document.querySelector('#board .seg .h')?.textContent]")
+    if not re.fullmatch(r"després \d\d:\d\d", was[0] or ""): errs.append(f"the phone's board says «{was[0]}» of the next train, expected «després» and its time")
+    elif (b := await tap("#board .seg", "the next train")) and (b["dep"] != was[1] or b["open"]): errs.append(f"pressing «{was[0]}» shows the {b['dep']} (sheet open: {b['open']}), expected that train and no sheet")
     await page.close()
     # from Reus at 21:30 the train shown is today's last AVE, from Camp de Tarragona: the message says where it leaves
     page = await hero_page(browser, 390, 844, at="2026-09-28T19:30:00Z")
@@ -4146,13 +4402,12 @@ async def check_station(browser):
     try: await page.click(".tk .bcn", timeout=CLICK_MS)
     except Exception: await page.close(); return errs + ["'.tk .bcn' is not clickable"]
     await page.wait_for_timeout(300)
-    got = await page.evaluate("""(() => { const d = document.getElementById('selp'), pp = d.querySelector('.sheet .pp');
-      return {open: d.open, h3: d.querySelector('h3')?.textContent.trim(), cut: pp ? getComputedStyle(pp).clipPath : '',
+    got = await page.evaluate("""(() => { const d = document.getElementById('selp');
+      return {open: d.open, h3: d.querySelector('h3')?.textContent.trim(),
               rows: [...d.querySelectorAll('.est')].map(b => ({id: b.dataset.station, d: b.querySelector('.d')?.textContent.trim(),
                 current: b.getAttribute('aria-current'), focused: document.activeElement === b, h: b.getBoundingClientRect().height}))}; })()""")
     if not got["open"]: errs.append("#selp does not open from .tk .bcn")
     if got["h3"] != "De quina estació surts?": errs.append(f"the station sheet asks «{got['h3']}»")
-    if not got["cut"].startswith("polygon"): errs.append(f"the sheet's paper is not cut like the ticket (clip-path {got['cut'][:40]})")
     ids = [r["id"] for r in got["rows"]]
     if ids != STATIONS: errs.append(f"the station sheet lists {ids}, expected {STATIONS}")
     else:
@@ -4362,6 +4617,8 @@ async def main():
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · regla"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["tauler"]:
             failures += await check_board_legible(browser)
+            failures += await check_board_cream(browser)
+            failures += await check_holders(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · tauler"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["barra"]:
             failures += await check_bar_tint(browser)
@@ -4375,7 +4632,7 @@ async def main():
             failures += await check_text_sun(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · sol"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["boceto"]:
-            failures += await check_sketch(browser)
+            failures += await check_sketch_first(browser) + await check_opening(browser) + await check_sketch(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · boceto"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["astres"]:
             failures += await check_sun_mist(browser)
@@ -4410,8 +4667,9 @@ async def main():
                 box = await page.evaluate("""(() => {
                   const r = s => document.querySelector(s).getBoundingClientRect();
                   const f = s => { const c = getComputedStyle(document.querySelector(s)); return c.fontFamily.split(',')[0].replace(/"/g,''); };
+                  // «.nx» and not the countdown: after the day's last train the board says «demà» alone (23-12, a run at 22:28)
                   return {name: r('.tauler').bottom, winTop: r('#win').top, winBottom: r('#win').bottom, info: r('#info').top,
-                          texto: f('.soon, #board .nota'), serif: f('#dep')};
+                          texto: f('#board .nx, #board .nota'), serif: f('#dep')};
                 })()""")
                 if not box["name"] < box["winTop"]: failures.append(f"{name}: name overlaps window ({box['name']:.0f} ≥ {box['winTop']:.0f})")
                 if not box["winBottom"] < box["info"]: failures.append(f"{name}: departure block overlaps window")
@@ -4445,7 +4703,7 @@ async def main():
             failures += await check_sizes(browser)
             failures += await check_landscape(browser)
             failures += [f"vagon: {e}" for e in await check_carriage(browser)]
-            failures += [f"boceto: {e}" for e in await check_sketch(browser)]
+            failures += [f"boceto: {e}" for e in await check_sketch_first(browser) + await check_opening(browser) + await check_sketch(browser)]
             failures += [f"vaho: {e}" for e in await check_mist(browser)]
             failures += [f"astres: {e}" for e in await check_sun_mist(browser)]
             failures += [f"sol: {e}" for e in await check_text_sun(browser)]

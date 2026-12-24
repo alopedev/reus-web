@@ -1,7 +1,6 @@
 import './styles/notice.css';
 import { byId } from './dom';
-import { rag } from './paper';
-import { closeSheet, closesSoftly } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack } from './sheet';
 import { lineStyle } from './towns';
 import { gist } from './avisos';
 import { esc } from './html';
@@ -57,10 +56,9 @@ export function news(n: LineNews): string {
 // the sheet the stamp opens on a desktop: a native <dialog> cut like the chooser's, every notice of the board
 export function setupNotice(): { open(ns: Notice[], read: string | null): void } {
   const dialog = byId<HTMLDialogElement>('avis');
-  const edge = `--cut:${rag(17)}`;
   function open(ns: Notice[], read: string | null){
     const body = grouped(ns).map(g => `<div class="nota"><p class="k">${g.lines.map(pill).join(' ')}</p><p class="txt">${esc(g.text)}</p></div>`).join('');
-    dialog.innerHTML = `<div class="sheet"><div class="pp" style="${edge}"><button type="button" class="x" aria-label="Tancar">✕</button>`
+    dialog.innerHTML = `<div class="sheet"><div class="pp"><button type="button" class="x" aria-label="Tancar">✕</button>`
       + `<h3 id="avisH">Avís de la Generalitat</h3>${body}`
       + `<p class="qui">${read ? `Consultat a les ${at(read)}. ` : ''}<a class="mes" href="${MORE}" target="_blank" rel="noopener">Més a rodalies.gencat.cat ↗<span class="sr"> (s’obre en una altra pestanya)</span></a></p>`
       + `<p class="qui">${FROM}</p></div></div>`;
@@ -71,6 +69,6 @@ export function setupNotice(): { open(ns: Notice[], read: string | null): void }
     const t = e.target as HTMLElement;
     if(t.closest('.x')) closeSheet(dialog);
   });
-  dialog.addEventListener('close', () => byId('tickets').querySelector<HTMLElement>('.segell')?.focus({ preventScroll: true }));
+  givesFocusBack(dialog, () => byId('tickets').querySelector<HTMLElement>('.segell'));
   return { open };
 }

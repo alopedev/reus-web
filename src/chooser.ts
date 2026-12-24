@@ -5,8 +5,7 @@ import { PHONE } from './phone';
 import { state } from './state';
 import { byId } from './dom';
 import { NET, BCN, FAST, altOf } from './time';
-import { rag } from './paper';
-import { closeSheet, closesSoftly, still } from './sheet';
+import { closeSheet, closesSoftly, givesFocusBack, still } from './sheet';
 import { esc } from './html';
 
 export interface Chooser { open(): void; openStation(): void }
@@ -15,13 +14,13 @@ export interface Chooser { open(): void; openStation(): void }
 // which lines go from each Barcelona station to the town (08-11: with every Rodalies line, «Totes menys…» named a
 // dozen of them): «L’R14 i l’R15», read from the data, or «Cap tren directe». The fast trains (AV) are said only where
 // one of them leaves for the town, or for its other station (altOf)
-function reach(id: string): string {
+function reach(id: string): { lines: string[], said: string } {
   const ends = new Set([state.town, altOf(state.town)]);
   const ave = NET.trenes.some(t => t.p === FAST && t.s.some(x => x[0] === id) && t.s.some(x => ends.has(x[0])));
-  const lines = [...stationLines(id, state.town), ...(ave ? [FAST] : [])].map(l => `l’${l}`);
-  if(!lines.length) return 'Cap tren directe';
+  const all = [...stationLines(id, state.town), ...(ave ? [FAST] : [])], lines = all.map(l => `l’${l}`);
+  if(!lines.length) return { lines: all, said: 'Cap tren directe' };
   const said = lines.length > 1 ? `${lines.slice(0, -1).join(', ')} i ${lines[lines.length - 1]}` : lines[0];
-  return said[0].toUpperCase() + said.slice(1);
+  return { lines: all, said: said[0].toUpperCase() + said.slice(1) };
 }
 
 // the pueblo chooser: a paper sheet over the darkened scene (native <dialog>, so Esc, focus-trapping and the
@@ -43,7 +42,7 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
       + `<input id="cercaP" type="text" inputmode="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Reus, Girona…" aria-controls="trobats">`
       + `<svg class="llapis" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l3.5-1 11-11-2.5-2.5-11 11zM16 5.5l2.5 2.5 2-2-2.5-2.5z"/></svg></span></label>`
       + `<p class="quants" role="status"></p><ol class="hits" id="trobats" hidden></ol>`
-      + `<div class="linies"><p class="o">o tria la línia</p><div class="lns">${GROUPS.map(g =>
+      + `<div class="linies"><p class="o">o tria la línia</p><div class="lns" style="--files:${Math.ceil(GROUPS.length/2)}">${GROUPS.map(g =>
       `<button type="button" class="ln" data-group="${g.key}"><span class="pills">${pills(g)}</span><span>${esc(g.label)}</span></button>`).join('')}</div></div>`;
   }
   // a town found: its name with what was typed in bold, its comarca under it and its lines on the right
@@ -68,20 +67,23 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
   }
   function stepTowns(g: Group): string {
     // a line that crosses Barcelona (the R4) has two sides: the rail stops after the first and starts again
-    const cls = (t: Town, i: number) => [t.line !== g.lines[0] ? 'branch' : '', g.towns[i - 1] && g.towns[i - 1].line === t.line && g.towns[i - 1].side !== t.side ? 'costat' : '',
+    const starts = (t: Town, i: number) => t.line !== g.lines[0] && g.towns[i - 1]?.line !== t.line;   // the branch's first stop
+    const cls = (t: Town, i: number) => [t.line !== g.lines[0] ? 'branch' : '', starts(t, i) ? 'ramal' : g.towns[i + 1] && starts(g.towns[i + 1], i + 1) ? 'fi' : '', g.towns[i - 1] && g.towns[i - 1].line === t.line && g.towns[i - 1].side !== t.side ? 'costat' : '',
       g.towns[i + 1] && g.towns[i + 1].line === t.line && g.towns[i + 1].side !== t.side ? 'fi' : ''].filter(Boolean).join(' ');
-    const rows = g.towns.map((t, i) => `<li class="${cls(t, i)}" style="--c:${LINE[t.line]}">
+    const rows = g.towns.map((t, i) => `<li class="${cls(t, i)}" style="--c:${LINE[t.line]}">${starts(t, i) ? `<span class="pill" style="${lineStyle(t.line)}">${t.line}</span>` : ''}
       <button type="button" class="opt" data-town="${t.id}"${t.id === state.town ? ' aria-current="true"' : ''}>${esc(t.name)}</button></li>`).join('');
-    return `<button type="button" class="back">‹ Línies</button><h3 id="selpH">${question()}</h3><ol class="strip${g.towns.length > 28 ? ' llarga' : ''}" style="--c:${LINE[g.lines[0]]}">${rows}</ol>`;
+    return `<button type="button" class="back">‹ Línies</button><h3 id="selpH"><span class="pills">${pills(g)}</span>${question()}</h3><ol class="strip${g.towns.length > 28 ? ' llarga' : ''}" style="--c:${LINE[g.lines[0]]}">${rows}</ol>`;
   }
   function stepStations(): string {
     const q = state.dir === 'casa' ? 'De quina estació surts?' : 'A quina estació arribes?';
-    return `<h3 id="selpH">${q}</h3><div class="ests">${BCN.map(s =>
-      `<button type="button" class="est" data-station="${s.id}"${s.id === state.station ? ' aria-current="true"' : ''}>`
-      + `<span class="n">${esc(s.name)}</span> <span class="d">${reach(s.id)}</span></button>`).join('')}</div>`;
+    // the lines to the town as their pills, the sentence for the reader; a station with none stays, faint, and says so
+    return `<h3 id="selpH">${q}</h3><div class="ests">${BCN.map(s => {
+      const r = reach(s.id), none = !r.lines.length;
+      return `<button type="button" class="est${none ? ' sense' : ''}" data-station="${s.id}"${s.id === state.station ? ' aria-current="true"' : ''}>`
+        + `<span class="n">${esc(s.name)}</span> <span class="d${none ? '' : ' sr'}">${r.said}</span>`
+        + `<span class="pills" aria-hidden="true">${r.lines.map(l => `<span class="pill" style="${lineStyle(l)}">${l}</span>`).join('')}</span></button>`; }).join('')}</div>`;
   }
   // the sheet is cut with scissors like the ticket: the shadow sits on .sheet, the ragged paper is .pp
-  const edge = `--cut:${rag(11)}`;
   // a step turns like a page (option B, Àlex 20-10): the old page is left where it was, inert, and slides away to one
   // side while the new one comes in from the other (forward, from the right). With reduced motion it just changes
   function draw(dir = 0): void {
@@ -96,7 +98,7 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
     }
     dialog.querySelectorAll('.sheet:not(.va)').forEach(s => s.remove());
     dialog.classList.toggle('pas', !!old); dialog.classList.toggle('enrere', dir < 0); dialog.classList.remove('escriu');
-    dialog.insertAdjacentHTML('beforeend', `<div class="sheet"><div class="pp" style="${edge}"><button type="button" class="x" aria-label="Tancar">✕</button>${body}</div></div>`);
+    dialog.insertAdjacentHTML('beforeend', `<div class="sheet"><div class="pp"><button type="button" class="x" aria-label="Tancar">✕</button>${body}</div></div>`);
   }
   const focusSel = (sel: string) => dialog.querySelector<HTMLElement>(sel)?.focus();
 
@@ -149,9 +151,10 @@ export function setupChooser(onPick: (id: string) => void, onStation: (id: strin
   vv?.addEventListener('scroll', () => { if(dialog.open && dialog.classList.contains('escriu')) fit(); });
   // once it has gone (the page behind is inert until then), the focus goes back to the ticket's end that opened it,
   // rebuilt by then if a town or a station was picked, and then stamped on the ticket (option B, Àlex 20-10)
+  const ends = (): HTMLElement | null => byId('tickets').querySelector<HTMLElement>(station ? '.end.bcn' : '.end.town');
+  givesFocusBack(dialog, ends);
   dialog.addEventListener('close', () => {
-    const end = byId('tickets').querySelector<HTMLElement>(station ? '.end.bcn' : '.end.town');
-    end?.focus();
+    const end = ends();
     if(picked && end && !still()){ end.classList.add('estampat'); end.addEventListener('animationend', () => end.classList.remove('estampat'), {once: true}); }
     picked = false; dialog.classList.remove('escriu');
   });

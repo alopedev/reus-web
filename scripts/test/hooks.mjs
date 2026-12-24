@@ -16,10 +16,12 @@ registerHooks({
   resolve(specifier, context, next) {
     if(specifier === 'virtual:rodalies') return { url: VIRTUAL, shortCircuit: true };
     if(specifier.endsWith('/data/red.json')) return { url: red, format: 'json', importAttributes: { type: 'json' }, shortCircuit: true };
+    if(specifier.endsWith('.css')) return { url: 'capacasa:css', shortCircuit: true };   // a module's styles are the browser's
     if(/^\.\.?\//.test(specifier) && !/\.\w+$/.test(specifier) && context.parentURL?.endsWith('.ts')) return next(specifier + '.ts', context);
     return next(specifier, context);
   },
   load(url, context, next) {
+    if(url === 'capacasa:css') return { format: 'module', shortCircuit: true, source: '' };
     if(url !== VIRTUAL) return next(url, context);
     return { format: 'module', shortCircuit: true, source: `import rod from ${JSON.stringify(rodalies)} with { type: 'json' };
 import fgc from ${JSON.stringify(fgc)} with { type: 'json' };

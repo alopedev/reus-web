@@ -5,9 +5,18 @@ dialog#detalle{ border:0; padding:0; margin:auto auto 0; width:100%; max-width:n
 dialog#detalle::backdrop{ background:rgba(30,22,16,.45); animation:fosc var(--entra-ms) var(--entra); }
 dialog#detalle:not([open]){ display:none; }
 
-.pliego{ position:relative; box-sizing:border-box; margin:0 .6rem; padding:1.2rem 1.15rem calc(1.2rem + env(safe-area-inset-bottom));
-  background:#EFE6D2 var(--grain); font-family:var(--texto); filter:drop-shadow(.3rem -.1rem 0 var(--shadow));
-  border-radius:.5rem .5rem 0 0; animation:pliego var(--entra-ms) var(--entra); }
+.pliego{ position:relative; box-sizing:border-box; margin:0 .6rem; font-family:var(--texto); filter:drop-shadow(0 .3rem 1rem rgba(20,12,6,.55)); animation:pliego var(--entra-ms) var(--entra); }
+/* a ticket in two parts, joined by a perforation with a notch at each side (23-12): each part cuts its own corners */
+.cos, .botones{ --osca:.62rem; background:var(--llum), var(--pap); }
+.cos{ border-radius:.5rem .5rem 0 0; }
+.cos{ position:relative; padding:1.45rem 1.15rem 1.1rem; max-height:calc(100dvh - 13rem); overflow:auto; overscroll-behavior:contain;
+  -webkit-mask:radial-gradient(circle at 0 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat; }
+.pliego .botones{ position:relative; display:grid; grid-template-columns:1fr 1fr; gap:.8rem; padding:1.25rem 1.15rem calc(1.3rem + env(safe-area-inset-bottom));
+  -webkit-mask:radial-gradient(circle at 0 0, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 0, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat;
+  mask:radial-gradient(circle at 0 0, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 0 0/51% 100% no-repeat, radial-gradient(circle at 100% 0, #0000 var(--osca), #000 calc(var(--osca) + .5px)) 100% 0/51% 100% no-repeat; }
+.pliego .botones::before{ content:""; position:absolute; top:-.09rem; left:1rem; right:1rem; height:.18rem;
+  background:radial-gradient(circle, rgba(45,36,28,.6) .075rem, transparent .09rem) 0 50%/.36rem .18rem round; }
 /* no handle (Àlex 20-10): nothing can be dragged yet. A tap outside, Esc or the back gesture slide the paper back
    down the way it came while the backdrop clears (option A; `sheet.ts` closes the dialog once they end) */
 dialog#detalle.sale .pliego{ animation:baixa var(--sale-ms) var(--sale) forwards; }
@@ -18,13 +27,32 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 @keyframes aclara{ from{ opacity:1; } to{ opacity:0; } }
 @media (prefers-reduced-motion: reduce){ .pliego, dialog#detalle.sale .pliego, dialog#detalle::backdrop, dialog#detalle.sale::backdrop{ animation:none; } }
 
-.pliego h3{ display:flex; align-items:center; gap:.5rem; margin:0 0 .6rem; font:500 1rem/1.25 var(--texto); }
-.pliego .pill{ flex:none; }
-.pliego .horas{ margin:0; font:400 2.4rem/1.1 var(--serif); letter-spacing:-.01em; }
-.pliego .flecha{ font-size:.8em; opacity:.75; }
-.pliego .retard{ margin:.3rem 0 0; font-weight:700; font-size:1rem; line-height:1.3; color:#9A4A12; }   /* the delay in orange ink: paper needs a darker orange than the wall */
-.pliego .datos{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:.2rem 1rem; margin:.5rem 0 0; font-size:1rem; }
-.pliego .viatge{ margin:1rem 0 .2rem; }
+.pliego h3{ display:flex; align-items:center; gap:.6rem; margin:0 0 1rem; font:400 1.35rem/1.15 var(--serif); font-feature-settings:'lnum'; }
+.pliego .pill{ flex:none; font-size:1rem; }
+.pliego .horas{ display:flex; align-items:center; gap:.7rem; margin:0; font:400 2.35rem/1 var(--serif); font-feature-settings:'lnum'; letter-spacing:-.01em; }
+.pliego .horas:has(s){ margin-top:2rem; }
+.pliego .h{ position:relative; }
+.pliego .h.nv{ color:#A8480C; } .pliego .h s{ position:absolute; left:.05em; bottom:100%; font-size:1.05rem; color:var(--shadow); opacity:.7; letter-spacing:0; }
+.pliego .tram{ position:relative; flex:1; min-width:0; text-align:center; }
+.pliego .dur{ display:block; font:500 .95rem/1 var(--texto); letter-spacing:0; padding-bottom:1.1rem; white-space:nowrap; margin-top:-.4rem; }
+.pliego .ends{ display:flex; justify-content:space-between; gap:1rem; margin:-.15rem 0 0; font:700 1rem/1.2 var(--texto); }
+.pliego .ends span:last-child{ text-align:right; }
+/* the stops on the line's own rail, as in the chooser's strip */
+.pliego .parades{ margin:.9rem 0 0; }
+.pliego .parades summary, .pliego .directe{ font:500 1rem/1.2 var(--texto); }
+.pliego .parades summary{ display:inline-flex; align-items:center; gap:.45rem; min-height:max(2.75rem, 44px); margin:-.6rem 0; cursor:pointer; list-style:none; }
+.pliego .parades summary::-webkit-details-marker{ display:none; }
+.pliego .parades summary::after{ content:""; width:.42rem; height:.42rem; border:solid currentColor; border-width:0 1.8px 1.8px 0; transform:translateY(-.1rem) rotate(45deg); transition:transform .2s; }
+.pliego .parades[open] summary::after{ transform:translateY(.12rem) rotate(225deg); }
+.pliego .parades summary:focus-visible{ outline:2px solid var(--shadow); outline-offset:2px; border-radius:.2rem; }
+.pliego .parades ol{ list-style:none; margin:.7rem 0 .3rem; padding:0 0 0 1.5rem; }
+.pliego .parades li{ position:relative; padding:.28rem 0; font:500 1rem/1.3 var(--texto); }
+.pliego .parades li b{ display:inline-block; min-width:3.5rem; font:400 1.1rem/1 var(--serif); font-feature-settings:'lnum'; }
+.pliego .parades li::before{ content:""; position:absolute; left:-1.12rem; top:0; bottom:0; width:4px; background:var(--c); }
+.pliego .parades li:first-child::before{ top:50%; } .pliego .parades li:last-child::before{ bottom:50%; }
+.pliego .parades li::after{ content:""; position:absolute; left:-1.33rem; top:50%; width:.5rem; height:.5rem; margin-top:-.38rem; border:2.5px solid var(--c); border-radius:50%; background:var(--pap); }
+.pliego .directe{ margin:.9rem 0 0; }
+.pliego .retard{ margin:.8rem 0 0; font-weight:700; font-size:1rem; line-height:1.3; color:#9A4A12; }   /* the delay in orange ink: paper needs a darker orange than the wall */
 /* a trip by bus part of its way (Àlex 05-11, option A): a line, dashed for the bus and solid for the train, the bus
    in ink over its half, the change in the middle, and the sentence under it */
 .pliego .tramos{ position:relative; height:3.6rem; margin:1rem .3rem .4rem; }
@@ -38,11 +66,12 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 .pliego .tramos .n.dalt{ top:-.2rem; }
 .pliego .frase{ margin:.2rem 0 0; font-size:1rem; line-height:1.35; }
 /* where the train is now (Àlex 10-10, option A): its two ends, the ink wagon on the line between them, the words under */
-.pliego .via{ position:relative; height:1.5px; margin:2.2rem .35rem 0; background:rgba(45,36,28,.55); }
-.pliego .via b{ position:absolute; top:50%; width:.6rem; height:.6rem; border-radius:50%; background:var(--shadow); transform:translate(-50%,-50%); }
+.pliego .via{ position:absolute; left:.1rem; right:.1rem; bottom:.42rem; height:2px; background:var(--shadow); }
+.pliego .via::before, .pliego .via::after{ content:""; position:absolute; top:50%; width:.5rem; height:.5rem; margin-top:-.25rem; border-radius:50%; background:var(--shadow); }
+.pliego .via::before{ left:0; } .pliego .via::after{ right:0; }
+.pliego .viatge:has(.vago) .dur{ padding-bottom:1.7rem; margin-top:-1rem; }
 .pliego .via .vago{ position:absolute; bottom:-.05rem; width:2.7rem; transform:translateX(-50%); line-height:0; }
 .pliego .via .vago svg{ display:block; width:100%; height:auto; }
-.pliego .ends{ display:flex; justify-content:space-between; margin-top:.45rem; font-size:.93rem; opacity:.8; }
 .pliego .ara{ margin:.55rem 0 0; font-size:1rem; }
 .pliego .ave{ margin:.35rem 0 0; font-size:.93rem; opacity:.8; }
 .pliego .x{ position:absolute; top:.5rem; right:.5rem; min-width:max(2.75rem, 44px); min-height:max(2.75rem, 44px); font-size:1.2rem;
@@ -50,13 +79,17 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 /* no ✕ drawn (Àlex 20-10): a tap outside closes. It stays for the keyboard and the reader, and shows on the paper
    only with the keyboard's focus */
 .pliego .x:not(:focus-visible){ width:1px; height:1px; min-width:0; min-height:0; padding:0; overflow:hidden; clip-path:inset(50%); }
-.pliego .x:focus-visible{ background:#EFE6D2; border-radius:.3rem; }
-/* the way to Renfe, «Recorda-m’ho» (the calendar, 04-11) and «Avisar a casa» (WhatsApp), raised like everything you can press: paper buttons with the
-   ticket's hard offset shadow; pressing flattens them. Side by side when they fit, one under the other when not */
-.pliego .botones{ display:flex; flex-wrap:wrap; gap:0 .75rem; }
-.pliego .comprar, .pliego .recorda, .pliego .avisa{ display:inline-flex; align-items:center; min-height:max(2.75rem, 44px); box-sizing:border-box; margin-top:1rem;
-  padding:.5rem 1rem; border:1.5px solid var(--shadow); border-radius:.3rem; color:inherit; text-decoration:none;
-  font:700 1.05rem var(--texto); box-shadow:.18rem .18rem 0 var(--shadow); }
-.pliego .comprar:active, .pliego .recorda:active, .pliego .avisa:active{ box-shadow:none; transform:translate(.18rem,.18rem); }
+.pliego .x:focus-visible{ background:var(--pap); border-radius:.3rem; }
+/* what to do with it, under the perforation (23-12): buying is the one that matters, alone on its row (orange is only for a train that runs late and for now); telling home (WhatsApp) and reminding (the calendar) side by side under it, each with its
+   drawing. Buying is the flaps' blue; the other two, cards on the card; pressed, they go in */
+.pliego .comprar, .pliego .recorda, .pliego .avisa{ display:flex; align-items:center; justify-content:center; gap:.5rem; min-height:max(3rem, 48px); box-sizing:border-box; border-radius:.3rem;
+  padding:.4rem .9rem; color:var(--shadow); text-decoration:none; white-space:nowrap; font:700 max(.98rem, 14px) var(--texto); background:#F8F2E4 var(--grain);
+  box-shadow:0 0 0 1px rgba(45,30,18,.35), 0 .14rem .16rem rgba(45,30,18,.4), inset 0 1px 0 rgba(255,255,255,.7); }
+.pliego .comprar{ grid-column:1 / -1; min-height:max(3.4rem, 52px); font-size:1.2rem; color:var(--paper);
+  background:linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,0) 50%, rgba(10,14,22,.12)) #33496A;
+  box-shadow:0 0 0 1px rgba(20,16,14,.6), 0 .16rem .2rem rgba(45,30,18,.5), inset 0 1px 0 rgba(255,255,255,.22); }
+.pliego .botones svg{ flex:none; width:1.25rem; height:1.25rem; } .pliego .comprar svg{ width:1.7rem; }
+.pliego .avisa:nth-last-child(1){ grid-column:1 / -1; } .pliego .comprar + .avisa:last-child{ grid-column:1 / -1; }
+.pliego .botones a:active{ transform:translateY(.08rem); box-shadow:0 0 0 1px rgba(45,30,18,.45), inset 0 .18rem .2rem rgba(30,20,12,.4); }
 .pliego:focus{ outline:none; }
 .pliego .x:focus-visible, .pliego .comprar:focus-visible, .pliego .recorda:focus-visible, .pliego .avisa:focus-visible{ outline:2px solid var(--shadow); outline-offset:2px; }

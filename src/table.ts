@@ -9,7 +9,7 @@ import TABLE_FRAG from './shaders/table.frag?raw';
 // train's shake live on top in SVG and CSS, so the GPU does not keep working once it is painted.
 export interface Table { setTime(min: number): void }
 // the window's light on the table, per hour: colour, strength and how far it slants
-const LIGHT: Record<Hour, [color: string, alpha: number, skew: number]> = {dawn:['#FFC58A', .5, 150], day:['#FFF1CC', .42, 50], dusk:['#FF9F86', .46, -150], night:['#9FB2E8', .22, 0]};
+const LIGHT: Record<Hour, [color: string, alpha: number, skew: number]> = {dawn:['#FFC58A', .5, 150], day:['#FFF1CC', .42, 50], dusk:['#FFB08C', .55, -150], night:['#9FB2E8', .4, 0]};
 // where things are on the table, in CSS px: the table's edges (top, bottom, far and near inset), the window
 // above it (left, right, sill top and bottom), the aluminium lip, whether there are seats, the two hinges
 interface Geometry { W: number; H: number; mobile: boolean; rem: number; strip: number;
@@ -80,7 +80,8 @@ export function createTable(): Table {
     }
     const cafe = byId('cafe');
     const c1 = byId('cerco1'), c2 = byId('cerco2');
-    c1.setAttribute('cx', String(cafe.offsetLeft - 1.25 * rem)); c1.setAttribute('cy', String(cafe.offsetTop + 9.4 * rem)); c1.setAttribute('r', String(2.9 * rem));
+    // the ring the cup left: beside it, or on a phone half under it, where it crosses no text
+    c1.setAttribute('cx', String(cafe.offsetLeft + (mobile ? cupW * .62 : -1.25 * rem))); c1.setAttribute('cy', String(cafe.offsetTop + (mobile ? cupW * .92 : 9.4 * rem))); c1.setAttribute('r', String(2.9 * rem));
     c2.setAttribute('cx', String(W * .44)); c2.setAttribute('cy', String(H - (mobile ? 180 : 6.9 * rem))); c2.setAttribute('r', String(2.1 * rem));
     const peg = byId('pegatina'); peg.setAttribute('transform', `translate(${Math.min(W - 24, wr + 3.75 * rem)} ${strip * .45}) scale(${rem / 16})`);
     ([['arana1', .43, .78, 140, -16], ['arana2', .62, .3, 110, 12], ['arana3', .2, .3, 90, -14]] as const).forEach(([id, x, y, l, d]) =>
@@ -96,9 +97,9 @@ export function createTable(): Table {
     gl.uniform3f(u('hor'), ...p.hor);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  // the canvas follows the scene, at most 1.3 Mpx; a new size clears it
+  // the canvas follows the scene, as sharp as the screen up to 1.6 px a point and at most 2.6 Mpx; a new size clears it
   function size(){
-    const k = Math.min(1, Math.sqrt(1.3e6 / (G.W * G.H))), w = Math.max(2, Math.round(G.W * k)), h = Math.max(2, Math.round(G.H * k));
+    const k = Math.min(devicePixelRatio, 1.6, Math.sqrt(2.6e6 / (G.W * G.H))), w = Math.max(2, Math.round(G.W * k)), h = Math.max(2, Math.round(G.H * k));
     if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   }
   function paint(animate: boolean){
