@@ -1095,11 +1095,18 @@ async def check_opening(browser):
         # taken off once the whole painting is on the screen: a landscape that waits its turn (pace.ts) paints it a little later
         try: await page.wait_for_function("getComputedStyle(document.body).backgroundImage === 'none'", timeout=30000)
         except Exception: errs.append(f"{name}: the sketch stays behind the painted page")
-        await page.close()
         # a screen is flat when its light and its dark are close: the bare paper before the sketch is; after it, or in any
         # other colour than paper, it is not
-        shots = [Image.open(io.BytesIO(base64.b64decode(f))).convert("L") for f in frames]
-        flat = [hi - lo <= 40 for lo, hi in (s.getextrema() for s in shots)]
+        shade = lambda f: Image.open(io.BytesIO(base64.b64decode(f))).convert("L")
+        def is_flat(s): lo, hi = s.getextrema(); return hi - lo <= 40
+        # the page has painted before the compositor puts it on the screen: with no graphics card it can be a while (CI
+        # 24-12: closed after two frames, both paper), so wait for the frame that shows it
+        for _ in range(120):
+            if frames and not is_flat(shade(frames[-1])): break
+            await page.wait_for_timeout(250)
+        await page.close()
+        shots = [shade(f) for f in frames]
+        flat = [is_flat(s) for s in shots]
         first = next((i for i, f in enumerate(flat) if not f), len(shots))
         bad = [i for i, s in enumerate(shots) if flat[i] and (i > first or s.resize((1, 1)).getpixel((0, 0)) < 200)]
         if first == len(shots): errs.append(f"{name}: nothing on the screen in {len(shots)} frames")
