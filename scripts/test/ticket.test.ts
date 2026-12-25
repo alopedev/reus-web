@@ -36,16 +36,15 @@ test('buying comes first; telling home and reminding side by side under it', () 
   assert.ok(html.indexOf('class="comprar"') < html.indexOf('class="avisa"') && html.indexOf('class="avisa"') < html.indexOf('class="recorda"'));
 });
 
-// the ticket's price (Àlex 25-12, option A): at the top right of the ticket, as a printed one; what it is, under it
-test('the ticket prints its price at the top, and says it is a single ticket at Renfe’s price', () => {
+// the ticket's price (Àlex 25-12, option A): under the trip, right, with what it is at its left; on its own line, so
+// that a long countdown («Surt en 1 h 23 min») keeps the line of the head
+test('the ticket prints its price under the trip, and says it is a single ticket at Renfe’s price', () => {
   const t = at(600).trip;
   assert.deepEqual(t.price, { euros: 10.2 });
-  assert.match(words(ticket(t)), /^✕ R15 Sants → Reus Surt en 3 min 10,20 € /);
-  assert.match(ticket(t), /<span class="preu">10,20&nbsp;€<\/span><\/h3>/);
-  assert.match(words(ticket(t)), / Bitllet senzill, preu de Renfe\. /);
-  const fast = ticket({ ...t, price: { variable: true } });
-  assert.match(words(fast), /^✕ R15 Sants → Reus Surt en 3 min Preu variable /);
-  assert.doesNotMatch(fast, /Bitllet senzill/);
-  const none = ticket({ ...t, price: null });
-  assert.doesNotMatch(none, /class="preu|Bitllet senzill/);
+  assert.match(words(ticket(t)), /^✕ R15 Sants → Reus Surt en 3 min 10:03 1 h 30 min 11:33 Sants Reus Bitllet senzill, preu de Renfe\. 10,20 € /);
+  assert.match(ticket(t), /<p class="senzill"><span>Bitllet senzill, preu de Renfe\.<\/span> <b class="preu">10,20&nbsp;€<\/b><\/p>/);
+  const fast = words(ticket({ ...t, price: { variable: true } }));
+  assert.match(fast, / Sants Reus Preu variable: el veuràs a Renfe\. /);
+  assert.doesNotMatch(fast, /Bitllet senzill|€/);
+  assert.doesNotMatch(ticket({ ...t, price: null }), /class="senzill|preu/);
 });

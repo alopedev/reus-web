@@ -29,10 +29,10 @@ dialog#detalle.sale::backdrop{ animation:aclara var(--sale-ms) var(--sale) forwa
 
 .pliego h3{ display:flex; align-items:center; gap:.6rem; margin:0 0 1rem; font:400 1.35rem/1.15 var(--serif); font-feature-settings:'lnum'; }
 .pliego .pill{ flex:none; font-size:1rem; }
-/* the ticket's price, top right as on a printed ticket (Àlex 25-12, option A); a fast train's, in words */
-.pliego .preu{ margin-left:auto; white-space:nowrap; font:400 1.55rem/1 var(--serif); }
-.pliego .preu.var{ font:700 .95rem/1.2 var(--texto); }
-.pliego .senzill{ margin:.45rem 0 0; font:500 .9rem/1.3 var(--texto); color:var(--shadow); }
+/* the ticket's price under the trip, at the right as on a printed ticket (Àlex 25-12, option A); a fast train's, in words */
+.pliego .senzill{ display:flex; align-items:baseline; justify-content:space-between; gap:.8rem; margin:.7rem 0 0; padding-top:.55rem;
+  border-top:1px solid rgba(45,36,28,.18); font:500 .95rem/1.3 var(--texto); color:var(--shadow); }
+.pliego .preu{ flex:none; white-space:nowrap; font:400 1.7rem/1 var(--serif); font-feature-settings:'lnum'; }
 .pliego .horas{ display:flex; align-items:center; gap:.7rem; margin:0; font:400 2.35rem/1 var(--serif); font-feature-settings:'lnum'; letter-spacing:-.01em; }
 .pliego .horas:has(s){ margin-top:2rem; }
 .pliego .h{ position:relative; }

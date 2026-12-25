@@ -2732,16 +2732,16 @@ def overlap(a, b): return a["l"] < b["r"] and b["l"] < a["r"] and a["t"] < b["b"
 PRICE = """(() => {
   const inside = (e, box) => { const a = e.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.left >= b.left - .5 && a.right <= b.right + .5 && a.top >= b.top - .5 && a.bottom <= b.bottom + .5; };
   const mx = document.querySelector('#talons .talo .mx svg, #cap .talo .mx svg'), stub = mx && mx.closest('.in');
-  const preu = document.querySelector('#detalle[open] .preu'), sheet = preu && preu.closest('.pliego'), h3 = preu && preu.closest('h3');
+  const preu = document.querySelector('#detalle[open] .preu'), sheet = preu && preu.closest('.pliego'), h3 = document.querySelector('#detalle[open] h3');
   return { printed: mx ? mx.dataset.t : null, inStub: !!(mx && inside(mx, stub)),
     sheet: preu ? preu.textContent : null, inSheet: !!(preu && inside(preu, sheet)), oneLine: !!(h3 && h3.getBoundingClientRect().height < 2.4 * parseFloat(getComputedStyle(h3).fontSize)),
-    note: (document.querySelector('#detalle[open] .senzill') || {}).textContent || null };
+    note: (document.querySelector('#detalle[open] .senzill span') || {}).textContent || null };
 })()"""
 
 async def check_price(browser):
     """The ticket's price (Àlex 25-12, option A), read from Renfe (scripts/baseline/preus.json for the frozen timetable):
     on a desktop printed over «Compra» with the line («R15 · 10,20 €»); on a phone over «Agafa’l», and in the train's
-    sheet at the top right, on the line of when it leaves, with «Bitllet senzill, preu de Renfe.» under the trip.
+    sheet under the trip, at the right of «Bitllet senzill, preu de Renfe.», never in the head (a long countdown broke it).
     Inside its paper, from 320 px to the phone held sideways. A fast train's: «PREU VARIABLE», and no number."""
     errs = []
     for w, h in ((1440, 900), (1280, 800), (390, 844), (320, 568), (844, 390)):
@@ -2754,7 +2754,7 @@ async def check_price(browser):
             await page.click("#cap .talo"); await page.wait_for_selector("#detalle[open] .preu", timeout=CLICK_MS)
             r = await page.evaluate(PRICE)
             if (r["sheet"] or "").replace("\u00a0", " ") != "10,20 €": errs.append(f"{w}x{h}: the sheet's price is {r['sheet']!r}")
-            if not r["inSheet"] or not r["oneLine"]: errs.append(f"{w}x{h}: the sheet's price leaves its paper or breaks its line")
+            if not r["inSheet"] or not r["oneLine"]: errs.append(f"{w}x{h}: the sheet's price leaves its paper, or its head breaks its line")
             if r["note"] != "Bitllet senzill, preu de Renfe.": errs.append(f"{w}x{h}: the sheet says {r['note']!r} of the price")
         await page.close()
     # a fast train (Reus at night: today's last AV from Camp de Tarragona) is sold at a price that moves: no number
