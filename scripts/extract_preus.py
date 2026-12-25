@@ -277,7 +277,8 @@ def main():
     t = table(readings)
     out = {"font": FONT, "llegit": today.isoformat(), "dies": [d.isoformat() for d in days], **t}
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
-    print(f"{OUT.name}: {len(t['preus'])} trayectos, {len(t['trens'])} trenes, {len(failed)} sin respuesta de {asked}")
+    years = ", ".join(f"{len(trips)} trayectos de {y}" for y, trips in t["preus"].items())
+    print(f"{OUT.name}: {years}; {len(t['trens'])} trenes, {len(failed)} sin respuesta de {asked}")
 
 
 if __name__ == "__main__":
