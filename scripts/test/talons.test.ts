@@ -80,7 +80,8 @@ test('in the sheet too, no «Recorda-m’ho» for a train leaving in under 15 mi
 // in the dots of the ticket's machine, what it is about: «Compra» the line and time of its train, «Recorda» its alarm.
 // The phone's «Agafa’l» stays as it was
 test('on a desktop the stubs print their train and their alarm in dots, over the verb', () => {
-  const s = train(at('2026-10-01', '09:30', HOME)), html = talons(s, false);
+  // (a train with no price known prints its time; with one, its price: see below)
+  const s = { ...train(at('2026-10-01', '09:30', HOME)), price: null }, html = talons(s, false);
   const printed = [...html.matchAll(/data-t="([^"]*)"/g)].map(m => m[1]);
   assert.deepEqual(printed, [`${s.trip.line} · ${s.trip.dep}`, '15 MIN ABANS']);
   assert.match(html, /<span class="tx"><span class="mx">.*?<\/span><span class="vb">Compra<\/span><\/span>/);
@@ -92,4 +93,23 @@ test('on a desktop the stubs print their train and their alarm in dots, over the
 test('a train with nothing to buy still offers the calendar on a desktop', () => {
   const s = { ...train(at('2026-10-01', '09:30', HOME)), buy: '' };
   assert.equal(words(talons(s, false)), 'Recorda');
+});
+
+// the ticket's price (Àlex 25-12, option A): printed on the stub where it is bought, read from Renfe (src/preus.ts)
+test('on a desktop «Compra» prints the ticket’s price; a fast train’s, that it varies', () => {
+  const s = train(at('2026-10-01', '10:00', HOME)), html = talons(s, false);
+  assert.deepEqual(s.price, { euros: 10.2 });
+  assert.equal([...html.matchAll(/data-t="([^"]*)"/g)][0][1], `${s.trip.line} · 10,20 €`);
+  assert.match(html, new RegExp(`aria-label="Compra a Renfe el tren de les ${s.trip.dep} per 10,20 € `));
+  const ave = talons({ ...s, price: { variable: true } }, false);
+  assert.equal([...ave.matchAll(/data-t="([^"]*)"/g)][0][1], 'PREU VARIABLE');
+  const unknown = talons({ ...s, price: null }, false);
+  assert.equal([...unknown.matchAll(/data-t="([^"]*)"/g)][0][1], `${s.trip.line} · ${s.trip.dep}`);
+});
+
+test('on a phone «Agafa’l» prints the price over its verb, only when it is known', () => {
+  const s = train(at('2026-10-01', '10:00', HOME));
+  assert.match(talons(s, true), /data-t="10,20 €".*Agafa’l/);
+  assert.doesNotMatch(talons({ ...s, price: { variable: true } }, true), /data-t=/);
+  assert.doesNotMatch(talons({ ...s, price: null }, true), /data-t=/);
 });

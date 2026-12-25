@@ -9,7 +9,7 @@ import type { ViewState } from '../../src/state.ts';
 const HOME: ViewState = { dir: 'casa', useNow: true, minute: null, day: null, ave: false, town: '71400', station: '71801' };
 const quiet = { line: () => undefined, read: () => null };
 const at = (min: number, v = HOME, k?: unknown) => shown({ date: '2026-10-01', min }, v, quiet, k ? { train: () => k as never } : undefined) as Extract<Shown, { kind: 'train' }>;
-const words = (html: string) => html.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const words = (html: string) => html.replace(/<svg.*?<\/svg>/g, '').replace(/&nbsp;/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('the ticket says when it leaves, both ends with their times, and how long', () => {
   const html = ticket(at(600).trip);
@@ -34,4 +34,18 @@ test('the wagon rides the line only while the train is on its way', () => {
 test('buying comes first; telling home and reminding side by side under it', () => {
   const html = ticket(at(600, { ...HOME, useNow: false, minute: 663 }).trip);
   assert.ok(html.indexOf('class="comprar"') < html.indexOf('class="avisa"') && html.indexOf('class="avisa"') < html.indexOf('class="recorda"'));
+});
+
+// the ticket's price (Àlex 25-12, option A): at the top right of the ticket, as a printed one; what it is, under it
+test('the ticket prints its price at the top, and says it is a single ticket at Renfe’s price', () => {
+  const t = at(600).trip;
+  assert.deepEqual(t.price, { euros: 10.2 });
+  assert.match(words(ticket(t)), /^✕ R15 Sants → Reus Surt en 3 min 10,20 € /);
+  assert.match(ticket(t), /<span class="preu">10,20&nbsp;€<\/span><\/h3>/);
+  assert.match(words(ticket(t)), / Bitllet senzill, preu de Renfe\. /);
+  const fast = ticket({ ...t, price: { variable: true } });
+  assert.match(words(fast), /^✕ R15 Sants → Reus Surt en 3 min Preu variable /);
+  assert.doesNotMatch(fast, /Bitllet senzill/);
+  const none = ticket({ ...t, price: null });
+  assert.doesNotMatch(none, /class="preu|Bitllet senzill/);
 });

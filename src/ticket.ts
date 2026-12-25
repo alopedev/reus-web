@@ -4,6 +4,7 @@ import { wagonSvg, busSheet } from './journey';
 import { LINE, lineStyle } from './towns';
 import { esc } from './html';
 import type { Trip } from './detail';
+import { money } from './preus';
 
 // the train's sheet on a phone, as a ticket (23-12): on its paper the trip (when it leaves, both ends with their times,
 // how long, every stop), and under the perforation what to do with it. detail.ts opens it, keeps it up to date and
@@ -29,10 +30,16 @@ function stops(t: Trip): string {
   if(!n) return `<p class="directe">${many}</p>`;
   return `<details class="parades" style="--c:${LINE[t.line] ?? '#2D241C'}"><summary>${many}</summary><ol>${t.calls.map(([name, h]) => `<li><b>${h}</b> ${esc(name)}</li>`).join('')}</ol></details>`;
 }
+// its price (Àlex 25-12, option A), top right as a printed ticket has it: Renfe's for a single ticket, said once, under
+// the trip; a fast train's moves with the day and the seats left, and the ticket says so instead of guessing
+const price = (t: Trip): string => !t.price ? '' : 'euros' in t.price
+  ? ` <span class="preu">${money(t.price.euros).replace(' ', '&nbsp;')}</span>` : ' <span class="preu var">Preu variable</span>';
+const priceNote = (t: Trip): string => t.price && 'euros' in t.price ? '<p class="senzill">Bitllet senzill, preu de Renfe.</p>' : '';
 export function ticket(t: Trip): string {
   return `<div class="pliego" tabindex="-1"><button type="button" class="x" aria-label="Tancar">✕</button>
-    <div class="cos"><h3 id="detalleH"><span class="pill" style="${lineStyle(t.line)}">${esc(t.line)}</span><span class="sr"> ${esc(t.from)} → ${esc(t.to)}</span> <span class="quan">${esc(t.when)}</span></h3>
+    <div class="cos"><h3 id="detalleH"><span class="pill" style="${lineStyle(t.line)}">${esc(t.line)}</span><span class="sr"> ${esc(t.from)} → ${esc(t.to)}</span> <span class="quan">${esc(t.when)}</span>${price(t)}</h3>
     ${journeyPart(t)}
+    ${priceNote(t)}
     ${delayPart(t)}
     ${t.bus ? busSheet(t.bus) : ''}
     ${t.ave ? `<p class="ave">${esc(t.ave)}</p>` : ''}

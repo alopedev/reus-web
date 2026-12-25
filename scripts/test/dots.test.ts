@@ -26,3 +26,11 @@ test('the machine prints a time with its colon', () => {
   const colon = dotText(':');
   assert.equal((colon.match(/<circle/g) ?? []).length, 8);   // two 2×2 dots, one above the other
 });
+
+// and a price (Àlex 25-12: the ticket's price on its stub), «10,20 €»: a comma and the euro sign
+test('the machine prints a price with its comma and the euro sign', () => {
+  const n = (s: string) => (dotText(s).match(/<circle/g) ?? []).length;
+  assert.equal(n(','), 4);    // a dot on the line and its tail
+  assert.equal(n('€'), 17);   // a C with two bars
+  assert.equal(n('10,20 €'), n('10') + n(',') + n('20') + n('€'));
+});

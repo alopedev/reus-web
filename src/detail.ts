@@ -5,12 +5,13 @@ import { news, type LineNews } from './notice';
 import type { TripBus } from './journey';
 import { ticket, journeyPart, delayPart } from './ticket';
 import type { Where } from './shown';
+import type { Fare } from './preus';
 
 // what the sheet tells about the train shown: its line and trip, times, when it leaves, how long, how many stops,
 // the way to buy it, the message for home and what is known of its line's notices
 export interface Trip {
   line: string; from: string; to: string; dep: string; arr: string;
-  when: string; length: string; buy: string; remind: string; ave: string; home: string; news: LineNews;
+  when: string; length: string; buy: string; remind: string; price: Fare; ave: string; home: string; news: LineNews;
   where: Where | null;               // while the train is on its way: where the timetable puts it
   calls: [name: string, time: string][] | null;   // the stops between its ends, null when not known
   fresh: { dep: string, arr: string } | null;   // the times it has now, when late
