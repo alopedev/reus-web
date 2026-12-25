@@ -2751,6 +2751,11 @@ async def check_price(browser):
         if r["printed"] != want: errs.append(f"{w}x{h}: the stub prints {r['printed']!r}, expected {want!r}")
         elif not r["inStub"]: errs.append(f"{w}x{h}: the stub's price leaves its paper")
         if phone:
+            # the price never moves the window: the stub with its price is as tall as the stub without one
+            tall = await page.evaluate("""() => { const cap = document.getElementById('cap'), was = cap.getBoundingClientRect().height,
+                tx = cap.querySelector('.talo .tx'), plain = document.createElement('span'); plain.textContent = 'Agafa’l';
+                tx.replaceWith(plain); const now = cap.getBoundingClientRect().height; plain.replaceWith(tx); return [was, now]; }""")
+            if abs(tall[0] - tall[1]) > .5: errs.append(f"{w}x{h}: the price makes the head {tall[0]:.1f} px tall, {tall[1]:.1f} without it: the window moves")
             await page.click("#cap .talo"); await page.wait_for_selector("#detalle[open] .preu", timeout=CLICK_MS)
             r = await page.evaluate(PRICE)
             if (r["sheet"] or "").replace("\u00a0", " ") != "10,20 €": errs.append(f"{w}x{h}: the sheet's price is {r['sheet']!r}")
