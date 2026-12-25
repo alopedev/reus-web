@@ -249,6 +249,9 @@ def read_all(red: dict, days: list, pause: float = 1.0):
                         renfe = Renfe()
                         time.sleep(3 * (attempt + 1))
                 time.sleep(pause)
+                done = len(readings) + len(failed)
+                if done % 50 == 0:
+                    print(f"{done} consultas, {len(failed)} sin respuesta", file=sys.stderr, flush=True)
     return readings, failed
 
 
