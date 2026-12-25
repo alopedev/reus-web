@@ -7,8 +7,10 @@ import type { Train } from './time';
 
 export interface Prices {
   llegit: string;                                // the day Renfe was read
-  dies: string[];                                // the days asked about: a price holds for their years
-  preus: Record<string, Record<string, number>>; // per trip (its two stations, in order): Renfe's product → euros
+  dies: string[];                                // the days asked about
+  // per year of the day asked about (Renfe sells January's trains at the new year's prices before it begins), per
+  // trip (its two stations, in order): Renfe's product → euros
+  preus: Record<string, Record<string, Record<string, number>>>;
   trens: Record<string, string>;                 // train number → product
   avant: string[];                               // the products that are Avant
 }
@@ -29,8 +31,8 @@ export function fare(p: Prices | null, train: Train, from: string, to: string, o
   const kind = p?.trens[number(id)];
   if(line === 'AV' && !(kind && p?.avant.includes(kind))) return { variable: true };
   if(line !== 'AV' && !REGIONAL.test(line)) return null;
-  if(!p || days(p.llegit, on.today) > FRESH_DAYS || !p.dies.some(d => d.slice(0, 4) === on.date.slice(0, 4))) return null;
-  const trip = p.preus[[from, to].sort().join('-')];
+  if(!p || days(p.llegit, on.today) > FRESH_DAYS) return null;
+  const trip = p.preus[on.date.slice(0, 4)]?.[[from, to].sort().join('-')];
   if(!trip) return null;
   if(kind) return trip[kind] !== undefined ? { euros: trip[kind] } : null;
   if(line === 'AV') return null;

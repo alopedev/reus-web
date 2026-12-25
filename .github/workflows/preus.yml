@@ -1,7 +1,7 @@
 # every Monday: read the price of each regional and Avant trip from Renfe's own sales site (data/preus.json; Àlex,
 # 25-12-2026: the price without going to Renfe) and, if it changed and the tests pass, commit it to main. Renfe
 # changes them at the start of a year, rarely otherwise; the site hides a price read more than three weeks ago, so a
-# robot that keeps failing leaves no price at all, never an old one. Renfe is asked about 760 times, one after another (about 40 min).
+# robot that keeps failing leaves no price at all, never an old one. Renfe is asked about 760 times, one after another (about an hour and a half).
 # llegit changes every week, so every run commits: that is what keeps the prices showing
 name: preus
 on:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   preus:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

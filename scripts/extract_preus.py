@@ -132,21 +132,26 @@ def fixed(t: dict) -> bool:
 
 
 def table(readings) -> dict:
-    """data/preus.json's prices from the answers read: per trip (its two stations, in order) the one price of each
-    product, and the product of each train number. A product or a train read with two prices or two products gets none"""
+    """data/preus.json's prices from the answers read, (a, b, day asked about, answer): per year of that day and per trip
+    (its two stations, in order) the one price of each product, and the product of each train number. Each year has
+    its own: Renfe sells January's trains at the new year's prices before it begins (25-12-2026). A product or a train
+    read with two prices or two products gets none"""
     seen, kinds, avant = {}, {}, set()
-    for a, b, reply in readings:
+    for a, b, day, reply in readings:
         key = "-".join(sorted((a, b)))
         for t in trains(reply, a, b):
             if not fixed(t):
                 continue
-            seen.setdefault(key, {}).setdefault(t["producto"], set()).add(t["preus"][0])
+            seen.setdefault(day[:4], {}).setdefault(key, {}).setdefault(t["producto"], set()).add(t["preus"][0])
             kinds.setdefault(t["tren"], set()).add(t["producto"])
             if re.search("avant", t["tipo"], re.I):
                 avant.add(t["producto"])
-    preus = {k: {p: next(iter(v)) for p, v in sorted(ps.items()) if len(v) == 1} for k, ps in sorted(seen.items())}
-    return {"preus": {k: v for k, v in preus.items() if v},
-            "trens": {n: next(iter(p)) for n, p in sorted(kinds.items()) if len(p) == 1}, "avant": sorted(avant)}
+    preus = {}
+    for year, trips in sorted(seen.items()):
+        one = {k: {p: next(iter(v)) for p, v in sorted(ps.items()) if len(v) == 1} for k, ps in sorted(trips.items())}
+        if any(one.values()):
+            preus[year] = {k: v for k, v in one.items() if v}
+    return {"preus": preus, "trens": {n: next(iter(p)) for n, p in sorted(kinds.items()) if len(p) == 1}, "avant": sorted(avant)}
 
 
 # the stations of Barcelona the site offers for the regionals and the fast trains (BCN in src/time.ts, without Placa de
@@ -241,7 +246,7 @@ def read_all(red: dict, days: list, pause: float = 1.0):
                     try:
                         reply = renfe.list(x, y, day)
                         trains(reply)   # an answer that does not read is a failure, not an empty trip
-                        readings.append((x, y, reply))
+                        readings.append((x, y, day.isoformat(), reply))
                         break
                     except Exception as e:  # noqa: BLE001
                         if attempt == 2:

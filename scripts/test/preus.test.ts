@@ -11,7 +11,10 @@ const SANTS = '71801', REUS = '71400', GIRONA = '79300', LLEIDA = '78400';
 // as Renfe answered on 25-12-2026 for the 29-12 and the 02-01
 const P: Prices = {
   llegit: '2026-12-25', dies: ['2026-12-29', '2027-01-02'], avant: ['008'],
-  preus: { '71400-71801': { E: 10.2 }, '71801-79300': { '008': 17.4, R: 8.95, X: 12 }, '71801-78400': { '008': 31.5, E: 16.35 } },
+  preus: {
+    '2026': { '71400-71801': { E: 10.2 }, '71801-79300': { '008': 17.4, R: 8.95, X: 12 }, '71801-78400': { '008': 31.5, E: 16.35 } },
+    '2027': { '71400-71801': { E: 10.2 }, '71801-79300': { '008': 17.4, R: 9.35, X: 12.5 } },
+  },
   trens: { '15031': 'E', '15900': 'R', '15720': 'X', '34609': '008', '34062': '008' },
 };
 const t = (id: string, line: string): Train => [600, 690, id, line];
@@ -42,6 +45,12 @@ test('no price for a trip Renfe was not asked about, nor for Rodalies or FGC', (
   assert.equal(fare(P, t('15031', 'R15'), SANTS, '71500', on), null);
   assert.equal(fare(P, t('25404', 'R2'), SANTS, '79100', on), null);
   assert.equal(fare(P, t('abc', 'S1'), '78805', 'TR', on), null);
+});
+
+// Renfe sells January's trains at the new year's prices before it begins (25-12-2026)
+test('a train costs its own year’s price', () => {
+  assert.deepEqual(fare(P, t('15900', 'R11'), SANTS, GIRONA, { date: '2027-01-02', today: '2026-12-26' }), { euros: 9.35 });
+  assert.equal(fare(P, t('15111', 'R14'), SANTS, LLEIDA, { date: '2027-01-02', today: '2026-12-26' }), null);
 });
 
 test('prices read too long ago, or for another year, are not shown', () => {

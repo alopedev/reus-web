@@ -6,6 +6,8 @@ import pathlib, sys, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import extract_preus
 
+D = "2026-12-29"
+
 
 def viaje(tren, producto, tipo, *preus, transbord=False):
     tarifas = ",".join(f'{{codigoTarifa:"X",precioTarifa:"{p}",prestaciones:["Adultos S\\u00F3lo Ida:","Cambios 0%, siguientes 10%."],titulo:"Adulto ida"}}' for p in preus)
@@ -35,8 +37,8 @@ class Table(unittest.TestCase):
         girona = reply(viaje("15900", "R", "Regional", "8,95"), viaje("15720", "X", "Regional", "12,0"),
                        viaje("34609", "008", "AVANT", "17,4"), viaje("09737", "016", "AVE", "36,5", "40,15"),
                        viaje("01071", "012", "AVE Euromed", "26,7"))
-        t = extract_preus.table([("71801", "79300", girona)])
-        self.assertEqual(t["preus"], {"71801-79300": {"R": 8.95, "X": 12.0, "008": 17.4}})
+        t = extract_preus.table([("71801", "79300", D, girona)])
+        self.assertEqual(t["preus"], {"2026": {"71801-79300": {"R": 8.95, "X": 12.0, "008": 17.4}}})
         self.assertEqual(t["trens"], {"15900": "R", "15720": "X", "34609": "008"})
         # which products are Avant: a regional train whose number Renfe did not list takes the trip's only other one
         self.assertEqual(t["avant"], ["008"])
@@ -44,20 +46,30 @@ class Table(unittest.TestCase):
     def test_a_trip_is_one_key_whichever_way_it_was_read(self):
         there = reply(viaje("15031", "E", "Regional", "10,2"), a="71801", b="71400")
         back = reply(viaje("15031", "E", "Regional", "10,2"), a="71400", b="71801")
-        self.assertEqual(extract_preus.table([("71400", "71801", back)])["preus"], {"71400-71801": {"E": 10.2}})
-        self.assertEqual(extract_preus.table([("71801", "71400", there)])["preus"], {"71400-71801": {"E": 10.2}})
+        self.assertEqual(extract_preus.table([("71400", "71801", D, back)])["preus"], {"2026": {"71400-71801": {"E": 10.2}}})
+        self.assertEqual(extract_preus.table([("71801", "71400", D, there)])["preus"], {"2026": {"71400-71801": {"E": 10.2}}})
 
     def test_an_answer_for_another_trip_is_not_taken(self):
         # Renfe answers for the trip its search page was last opened on, whatever the call asks (25-12-2026)
         reus = reply(viaje("15031", "E", "Regional", "10,2"), a="71801", b="71400")
-        self.assertEqual(extract_preus.table([("71801", "79300", reus)])["preus"], {})
+        self.assertEqual(extract_preus.table([("71801", "79300", D, reus)])["preus"], {})
 
     def test_two_prices_for_the_same_product_and_trip_give_none(self):
         a = reply(viaje("15031", "E", "Regional", "10,2"), a="71801", b="71400")
         pg = reply(viaje("15031", "E", "Regional", "10,2"), a="71802", b="71400")
         b = reply(viaje("15033", "E", "Regional", "11,2"), a="71400", b="71801")
-        self.assertEqual(extract_preus.table([("71801", "71400", a), ("71802", "71400", pg), ("71400", "71801", b)])["preus"],
-                         {"71400-71802": {"E": 10.2}})
+        self.assertEqual(extract_preus.table([("71801", "71400", D, a), ("71802", "71400", D, pg), ("71400", "71801", D, b)])["preus"],
+                         {"2026": {"71400-71802": {"E": 10.2}}})
+
+
+class Years(unittest.TestCase):
+    def test_each_year_its_own_prices(self):
+        # Renfe sells January's trains at the year's new prices before it begins (25-12-2026: Girona's regional
+        # 8,95 € on 29-12, 9,35 € on 02-01)
+        dec = reply(viaje("15900", "R", "Regional", "8,95"), a="71801", b="79300")
+        jan = reply(viaje("15900", "R", "Regional", "9,35"), a="71801", b="79300")
+        t = extract_preus.table([("71801", "79300", "2026-12-29", dec), ("71801", "79300", "2027-01-02", jan)])
+        self.assertEqual(t["preus"], {"2026": {"71801-79300": {"R": 8.95}}, "2027": {"71801-79300": {"R": 9.35}}})
 
 
 class Trips(unittest.TestCase):
