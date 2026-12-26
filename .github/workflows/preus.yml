@@ -1,0 +1,46 @@
+# every Monday: read the price of each regional and Avant trip from Renfe's own sales site (data/preus.json; Àlex,
+# 25-12-2026: the price without going to Renfe) and, if it changed and the tests pass, commit it to main. Renfe
+# changes them at the start of a year, rarely otherwise; the site hides a price read more than three weeks ago, so a
+# robot that keeps failing leaves no price at all, never an old one. Renfe is asked about 760 times, one after another (about an hour and a half).
+# llegit changes every week, so every run commits: that is what keeps the prices showing
+name: preus
+on:
+  schedule:
+    - cron: '30 5 * * 1'   # Mondays, 05:30 UTC: after the timetable robot (horarios.yml, 04:00)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: horarios          # never at the same time as the timetable robot: both commit to main
+  cancel-in-progress: false
+
+jobs:
+  preus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/extract_preus.py
+      - name: did the prices change?
+        id: diff
+        run: git diff --quiet data/preus.json && echo "changed=false" >> "$GITHUB_OUTPUT" || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.diff.outputs.changed == 'true'
+        run: npm ci && npm test && npm run build
+      - if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "Àlex Olivé"
+          git config user.email "136198470+alopedev@users.noreply.github.com"
+          git add data/preus.json
+          git commit -m "chore: refresh the ticket prices" -m "Automatic: .github/workflows/preus.yml"
+          git pull --rebase origin main
+          git push

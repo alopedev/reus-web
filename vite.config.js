@@ -8,6 +8,8 @@ import { split, withFgc } from './src/split.ts';
 // RED swaps the network timetable for another file: check.py's parity build uses a frozen one
 // (scripts/baseline/red.json), so the daily timetable refresh never changes its reference frames
 const red = process.env.RED;
+// PREUS swaps the prices (data/preus.json) the same way: the parity build reads the frozen scripts/baseline/preus.json
+const preus = process.env.PREUS;
 
 // the offline worker (src/sw.js) is written with the names of this build's files: it keeps them on install, all but
 // the full latin and latin-ext fonts (30-10): the site writes only the letters of the small Catalan files
@@ -94,6 +96,9 @@ export default defineConfig({
     // The shaders likewise (pintura-*.js, 22-12): the painting changes far less often than the timetable
     rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'vendor', test: /node_modules[\\/](three|gsap)[\\/]/ }, { name: 'pintura', test: /src[\\/]shaders[\\/]/ }] } } },
   },
-  resolve: { alias: red ? [{ find: /^\.\.\/data\/red\.json$/, replacement: fileURLToPath(new URL(red, import.meta.url)) }] : [] },
+  resolve: { alias: [
+    ...(red ? [{ find: /^\.\.\/data\/red\.json$/, replacement: fileURLToPath(new URL(red, import.meta.url)) }] : []),
+    ...(preus ? [{ find: /^\.\.\/data\/preus\.json$/, replacement: fileURLToPath(new URL(preus, import.meta.url)) }] : []),
+  ] },
   plugins: [shaders, rodalies, offline],
 });

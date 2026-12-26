@@ -4,6 +4,7 @@ import { wagonSvg, busSheet } from './journey';
 import { LINE, lineStyle } from './towns';
 import { esc } from './html';
 import type { Trip } from './detail';
+import { money } from './preus';
 
 // the train's sheet on a phone, as a ticket (23-12): on its paper the trip (when it leaves, both ends with their times,
 // how long, every stop), and under the perforation what to do with it. detail.ts opens it, keeps it up to date and
@@ -29,10 +30,17 @@ function stops(t: Trip): string {
   if(!n) return `<p class="directe">${many}</p>`;
   return `<details class="parades" style="--c:${LINE[t.line] ?? '#2D241C'}"><summary>${many}</summary><ol>${t.calls.map(([name, h]) => `<li><b>${h}</b> ${esc(name)}</li>`).join('')}</ol></details>`;
 }
+// its price (Àlex 25-12, option A): under the trip, on its own line (a long countdown would push it off the head),
+// the price at the right as a printed ticket has it and what it is at its left: Renfe's, for a single ticket. A fast
+// train's moves with the day and the seats left, and the ticket says so instead of guessing
+const price = (t: Trip): string => !t.price ? '' : 'euros' in t.price
+  ? `<p class="senzill"><span>Bitllet senzill, preu de Renfe.</span> <b class="preu">${money(t.price.euros).replace(' ', '&nbsp;')}</b></p>`
+  : '<p class="senzill">Preu variable: el veuràs a Renfe.</p>';
 export function ticket(t: Trip): string {
   return `<div class="pliego" tabindex="-1"><button type="button" class="x" aria-label="Tancar">✕</button>
     <div class="cos"><h3 id="detalleH"><span class="pill" style="${lineStyle(t.line)}">${esc(t.line)}</span><span class="sr"> ${esc(t.from)} → ${esc(t.to)}</span> <span class="quan">${esc(t.when)}</span></h3>
     ${journeyPart(t)}
+    ${price(t)}
     ${delayPart(t)}
     ${t.bus ? busSheet(t.bus) : ''}
     ${t.ave ? `<p class="ave">${esc(t.ave)}</p>` : ''}

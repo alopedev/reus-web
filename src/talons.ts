@@ -8,6 +8,7 @@ import type { Trip } from './detail';
 import { esc } from './html';
 import { whatsappUrl } from './home';
 import { dotText } from './dots';
+import { money } from './preus';
 
 // a stub's card, in its holder on the wall (23-12; torn off a ticket until then)
 const CARD = '<span class="in">';
@@ -34,9 +35,14 @@ const WAGON = '<svg viewBox="0 0 30 18" aria-hidden="true"><rect x="2" y="2.5" w
 // nowhere), for every train shown: the sheet of one gone or cancelled says so
 export function talons(s: Shown, phone: boolean): string {
   if(s.kind !== 'train') return '';
-  if(phone) return `<button type="button" class="talo agafa" aria-label="${esc(`Obre el tren de les ${s.trip.dep}`)}">${CARD}<i>${WAGON}</i><span>Agafa’l</span></span></button>`;
-  const label = `Compra a Renfe el tren de les ${s.trip.dep} (s’obre en una altra pestanya)`;
-  const buy = !s.buy ? '' : `<a class="talo compra" href="${esc(s.buy)}" target="_blank" rel="noopener" aria-label="${esc(label)}">${CARD}<i>${TICKET}</i>${printed(`${s.trip.line} · ${s.trip.dep}`, 'Compra')}</span></a>`;
+  // the ticket's price (Àlex 25-12, option A): printed where it is bought. On a desktop, over «Compra», in place of
+  // the time (the time is right below it); a fast train's moves with the day and its seats, and the stub says so. On
+  // a phone, over «Agafa’l», only a price known: the sheet says the rest
+  const euros = s.price && 'euros' in s.price ? money(s.price.euros) : '';
+  if(phone) return `<button type="button" class="talo agafa" aria-label="${esc(`Obre el tren de les ${s.trip.dep}${euros ? `, ${euros}` : ''}`)}">${CARD}<i>${WAGON}</i>${euros ? printed(euros, 'Agafa’l') : '<span>Agafa’l</span>'}</span></button>`;
+  const label = `Compra a Renfe el tren de les ${s.trip.dep}${euros ? ` per ${euros}` : s.price ? ', de preu variable' : ''} (s’obre en una altra pestanya)`;
+  const stub = euros ? `${s.trip.line} · ${euros}` : s.price ? 'PREU VARIABLE' : `${s.trip.line} · ${s.trip.dep}`;
+  const buy = !s.buy ? '' : `<a class="talo compra" href="${esc(s.buy)}" target="_blank" rel="noopener" aria-label="${esc(label)}">${CARD}<i>${TICKET}</i>${printed(stub, 'Compra')}</span></a>`;
   if(!s.remind) return buy;
   const away = /^https:/.test(s.remind), remind = `Afegeix el tren de les ${s.trip.dep} al teu calendari, amb un avís 15 min abans`;
   return (buy && buy + ' ') + `<a class="talo recorda" href="${esc(s.remind)}" ${away ? 'target="_blank" rel="noopener"' : 'download'} aria-label="${esc(remind)}">${CARD}<i>${CLOCK}</i>${printed('15 MIN ABANS', 'Recorda')}</span></a>`;

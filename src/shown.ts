@@ -3,6 +3,8 @@ import type { Trip } from './detail';
 import { addDays, hhmm, dur, dayData, lastDay, NET, BCN, bcnName, FAST, isFgc, altOf, stopsBetween, stopName, busLeg, type Train, type Bus } from './time';
 import { buyUrl } from './buy';
 import { remindUrl } from './calendar';
+import { fare, type Fare, type Prices } from './preus';
+import PRICES from '../data/preus.json';
 import { homeText } from './home';
 import { ofPlace, atPlace, dayWord, dayLong } from './ca';
 import { lineNews, type Avisos } from './avisos';
@@ -39,7 +41,9 @@ interface Common {
   tomorrow: boolean;                 // tomorrow looked at («Demà», B3): the ruler is tomorrow's
 }
 export type Shown = Common & ({ kind: 'none' } | {
-  kind: 'train', ave: boolean, rows: Row[], buy: string, remind: string, stops: [stop: string, arr: number][] | null,
+  kind: 'train', ave: boolean, rows: Row[], buy: string, remind: string,
+  price: Fare,                       // its ticket's price (src/preus.ts); null with nothing to buy or no price known
+  stops: [stop: string, arr: number][] | null,
   trip: Trip,                        // the train's sheet on a phone
   where: Where | null,               // where it is now, by the timetable; null when it is not on its way
   bus: Bus | null,                   // the part of its trip by bus (works on the line); null when all by train
@@ -129,6 +133,8 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
   // Renfe opens the day's list, not the train: a cancelled or departed one has nothing to buy (12-10, option A)
   // and FGC's trains are not Renfe's to sell (02-12)
   const buy = isFgc(a[3]) || cancelled || (!tomorrow && leaves < now.min) ? '' : buyUrl(ends[0], ends[1], day, a[0], a[1]);
+  // its ticket's price, only when there is something to buy (Àlex, 25-12)
+  const price = buy ? fare(PRICES as Prices, a, ends[0], ends[1], { date: day, today: now.date }) : null;
   const stops = stopsBetween(day, a[2], ends[0], ends[1]), bus = isAve ? null : busLeg(day, a[2], ends[0], ends[1]);
   const there = isAve ? altName : townName, fast = a[3] === FAST;
   // «Recorda» (04-11, option A): into the visitor's calendar with an alarm 15 min before, at the time it now leaves;
@@ -139,7 +145,7 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
   const where = day === now.date ? whereNow(now.min - (late?.min ?? 0), [[ends[0], a[0]], ...(stops ?? []), [ends[1], a[1]]]) : null;
   const trip: Trip = { line: a[3], from: ida ? bcn : there, to: ida ? there : bcn, dep: hhmm(a[0]), arr: hhmm(a[1]),
     when: tomorrow ? cap(word) : cancelled ? 'Cancel·lat' : leaves < now.min ? 'Ja ha sortit' : leaves === now.min ? 'Surt ara' : `Surt en ${dur(leaves-now.min)}`, length: dur(a[1]-a[0]),
-    calls: stops && stops.map(([id, m]) => [stopName(id), hhmm(m)]), fresh: late ? { dep: hhmm(late.dep), arr: hhmm(late.arr) } : null, buy, remind,
+    calls: stops && stops.map(([id, m]) => [stopName(id), hhmm(m)]), fresh: late ? { dep: hhmm(late.dep), arr: hhmm(late.arr) } : null, buy, remind, price,
     ave: isAve ? (ida ? `Aquest tren no arriba ${atPlace(townName)}: baixa ${atPlace(altName)}.` : `Aquest tren no surt ${ofPlace(townName)}: surt ${ofPlace(altName)}.`) : '',
     home: homeText(a[3], ida ? bcn : there, hhmm(a[0]), ida ? there : bcn, hhmm(late ? late.arr : a[1]), tomorrow ? word : ''), news: lineNews(avisos, a[3], fast || isFgc(a[3])), where,
     bus: bus && { first: bus.first, stop: bus.stop, words: bus.first
@@ -155,7 +161,7 @@ export function shown(now: { date: string, min: number }, v: ViewState, avisos: 
     light: tomorrow ? a[0] : start, day,
     // the ruler has one mark: the knob always stands on the train shown (every tick is a train, the fast ones like the rest)
     ruler: seen.map(({t, ave:w}) => ({dep: t[0], ave: w, on: (picked || !tomorrow) && w === isAve && t[0] === a[0]})), tomorrow: picked,
-    ave: isAve, rows, buy, remind, stops, trip, where, bus, lines: [...new Set(rows.filter(r => r.line !== FAST && !isFgc(r.line)).map(r => r.line))] };
+    ave: isAve, rows, buy, remind, price, stops, trip, where, bus, lines: [...new Set(rows.filter(r => r.line !== FAST && !isFgc(r.line)).map(r => r.line))] };
 }
 
 // the day sheet pressed, «avui» or «dia»: the day of the train shown (Àlex 19-10), so that at night, with tomorrow's

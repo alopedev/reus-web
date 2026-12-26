@@ -354,3 +354,22 @@ test('another date looked at says its weekday where tomorrow says «demà»', ()
   const t = train(at('2026-10-01', '21:30', { ...v, day: '2026-10-02', minute: 336 }));
   assert.equal(t.trip.when, 'Demà');
 });
+
+// the ticket's price (src/preus.ts), from the frozen prices (scripts/baseline/preus.json, read on 01-10)
+test('the train shown carries its ticket’s price: a regional’s, exact; a fast train’s, variable', () => {
+  const s = train(at('2026-10-01', '10:00', HOME));
+  assert.deepEqual(s.price, { euros: 10.2 });
+  assert.deepEqual(s.trip.price, { euros: 10.2 });
+  const ave = train(at('2026-10-01', '21:30', BACK));
+  assert.equal(ave.ave, true);
+  assert.deepEqual(ave.price, { variable: true });
+});
+
+test('a train with nothing to buy has no price: gone, or with no price read', () => {
+  const v: ViewState = { ...HOME, useNow: false, minute: 9 * 60 + 3 };
+  const gone = train(at('2026-10-01', '10:00', v));
+  assert.equal(gone.buy, '');
+  assert.equal(gone.price, null);
+  const lleida = train(at('2026-10-01', '10:00', { ...HOME, town: '78400' }));
+  assert.equal(lleida.price, null);
+});
