@@ -9,7 +9,7 @@ import type { ViewState } from '../../src/state.ts';
 const HOME: ViewState = { dir: 'casa', useNow: true, minute: null, day: null, ave: false, town: '71400', station: '71801' };
 const quiet = { line: () => undefined, read: () => null };
 const at = (min: number, v = HOME, k?: unknown) => shown({ date: '2026-10-01', min }, v, quiet, k ? { train: () => k as never } : undefined) as Extract<Shown, { kind: 'train' }>;
-const words = (html: string) => html.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const words = (html: string) => html.replace(/<svg.*?<\/svg>/g, '').replace(/&nbsp;/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 test('the ticket says when it leaves, both ends with their times, and how long', () => {
   const html = ticket(at(600).trip);
@@ -34,4 +34,17 @@ test('the wagon rides the line only while the train is on its way', () => {
 test('buying comes first; telling home and reminding side by side under it', () => {
   const html = ticket(at(600, { ...HOME, useNow: false, minute: 663 }).trip);
   assert.ok(html.indexOf('class="comprar"') < html.indexOf('class="avisa"') && html.indexOf('class="avisa"') < html.indexOf('class="recorda"'));
+});
+
+// the ticket's price (Àlex 25-12, option A): under the trip, right, with what it is at its left; on its own line, so
+// that a long countdown («Surt en 1 h 23 min») keeps the line of the head
+test('the ticket prints its price under the trip, and says it is a single ticket at Renfe’s price', () => {
+  const t = at(600).trip;
+  assert.deepEqual(t.price, { euros: 10.2 });
+  assert.match(words(ticket(t)), /^✕ R15 Sants → Reus Surt en 3 min 10:03 1 h 30 min 11:33 Sants Reus Bitllet senzill, preu de Renfe\. 10,20 € /);
+  assert.match(ticket(t), /<p class="senzill"><span>Bitllet senzill, preu de Renfe\.<\/span> <b class="preu">10,20&nbsp;€<\/b><\/p>/);
+  const fast = words(ticket({ ...t, price: { variable: true } }));
+  assert.match(fast, / Sants Reus Preu variable: el veuràs a Renfe\. /);
+  assert.doesNotMatch(fast, /Bitllet senzill|€/);
+  assert.doesNotMatch(ticket({ ...t, price: null }), /class="senzill|preu/);
 });

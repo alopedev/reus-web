@@ -2071,7 +2071,7 @@ async def check_type_scale(browser):
     """On a desktop the hero's type is a few sizes (22-11, Àlex: option B of three): 1.15 rem for every small word of the
     board, the ruler and the ticket (before, 13–15 px on a laptop), 1.6 for the other row's times, the
     countdown and the pill, 2.3 and 4 for the highlighted times, larger still for the cell they stand in (23-12); the stubs, a ticket's in large (option A), with their verb at 1.25 rem and, over it, their
-    train or alarm printed in dots. The phone keeps its own sizes."""
+    train (its price since 25-12) or alarm printed in dots. The phone keeps its own sizes."""
     errs = []
     for w, h in ((1280, 800), (1440, 900), (1920, 1080)):
         page = await hero_page(browser, w, h, at="2026-09-28T07:20:00Z")
@@ -2086,8 +2086,8 @@ async def check_type_scale(browser):
             if e["role"] == "verb" and abs(e["rem"] - 1.25) > .02:
                 errs.append(f"{w}x{h}: the stub's verb «{e['text']}» is {e['rem']} rem, expected 1.25")
         printed = [t for t, _ in r["mx"]]
-        if len(printed) != 2 or not re.fullmatch(r"(R\d+[NS]?|AV) · \d\d:\d\d", printed[0] or "") or printed[1] != "15 MIN ABANS":
-            errs.append(f"{w}x{h}: the stubs print {printed}, expected the train («R15 · 10:33») and «15 MIN ABANS»")
+        if len(printed) != 2 or not re.fullmatch(r"(R\d+[NS]?|AV) · (\d\d:\d\d|\d+,\d\d €)|PREU VARIABLE", printed[0] or "") or printed[1] != "15 MIN ABANS":
+            errs.append(f"{w}x{h}: the stubs print {printed}, expected the train and its price («R15 · 10,20 €», «PREU VARIABLE» or «R15 · 10:33») and «15 MIN ABANS»")
         if any(hh < .5 for _, hh in r["mx"]): errs.append(f"{w}x{h}: a stub's printed line is too small: {r['mx']}")
         if any(hh < 3.55 for hh in r["stub"]): errs.append(f"{w}x{h}: a stub is {r['stub']} rem tall, expected 3.6")
     page = await hero_page(browser, 390, 844, at="2026-09-28T07:20:00Z")
@@ -2545,6 +2545,7 @@ async def check_hero(browser):
     errs += [f"time: {e}" for e in await check_hora(browser)]
     errs += [f"days: {e}" for e in await check_days(browser)]
     errs += [f"stubs: {e}" for e in await check_talons(browser)]
+    errs += [f"price: {e}" for e in await check_price(browser)]
     # 21:30, from Reus: no regional left today, but two AVE from Camp de Tarragona (22:17, 22:39)
     page = await hero_page(browser, at="2026-09-28T19:30:00Z")
     await page.click(".tk .swap"); await page.wait_for_timeout(300)
@@ -2727,6 +2728,46 @@ TALONS = """(() => { const box = e => { const r = e.getBoundingClientRect(); ret
           rem: parseFloat(getComputedStyle(document.documentElement).fontSize)}; })()"""
 
 def overlap(a, b): return a["l"] < b["r"] and b["l"] < a["r"] and a["t"] < b["b"] and b["t"] < a["b"]
+
+PRICE = """(() => {
+  const inside = (e, box) => { const a = e.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.left >= b.left - .5 && a.right <= b.right + .5 && a.top >= b.top - .5 && a.bottom <= b.bottom + .5; };
+  const mx = document.querySelector('#talons .talo .mx svg, #cap .talo .mx svg'), stub = mx && mx.closest('.in');
+  const preu = document.querySelector('#detalle[open] .preu'), sheet = preu && preu.closest('.pliego'), h3 = document.querySelector('#detalle[open] h3');
+  return { printed: mx ? mx.dataset.t : null, inStub: !!(mx && inside(mx, stub)),
+    sheet: preu ? preu.textContent : null, inSheet: !!(preu && inside(preu, sheet)), oneLine: !!(h3 && h3.getBoundingClientRect().height < 2.4 * parseFloat(getComputedStyle(h3).fontSize)),
+    note: (document.querySelector('#detalle[open] .senzill span') || {}).textContent || null };
+})()"""
+
+async def check_price(browser):
+    """The ticket's price (Àlex 25-12, option A), read from Renfe (scripts/baseline/preus.json for the frozen timetable):
+    on a desktop printed over «Compra» with the line («R15 · 10,20 €»); on a phone over «Agafa’l», and in the train's
+    sheet under the trip, at the right of «Bitllet senzill, preu de Renfe.», never in the head (a long countdown broke it).
+    Inside its paper, from 320 px to the phone held sideways. A fast train's: «PREU VARIABLE», and no number."""
+    errs = []
+    for w, h in ((1440, 900), (1280, 800), (390, 844), (320, 568), (844, 390)):
+        page = await hero_page(browser, w, h); phone = w < 600 or h < 500
+        r = await page.evaluate(PRICE)
+        want = "10,20 €" if phone else "R15 · 10,20 €"
+        if r["printed"] != want: errs.append(f"{w}x{h}: the stub prints {r['printed']!r}, expected {want!r}")
+        elif not r["inStub"]: errs.append(f"{w}x{h}: the stub's price leaves its paper")
+        if phone:
+            # the price never moves the window: the stub with its price is as tall as the stub without one
+            tall = await page.evaluate("""() => { const cap = document.getElementById('cap'), was = cap.getBoundingClientRect().height,
+                tx = cap.querySelector('.talo .tx'), plain = document.createElement('span'); plain.textContent = 'Agafa’l';
+                tx.replaceWith(plain); const now = cap.getBoundingClientRect().height; plain.replaceWith(tx); return [was, now]; }""")
+            if abs(tall[0] - tall[1]) > .5: errs.append(f"{w}x{h}: the price makes the head {tall[0]:.1f} px tall, {tall[1]:.1f} without it: the window moves")
+            await page.click("#cap .talo"); await page.wait_for_selector("#detalle[open] .preu", timeout=CLICK_MS)
+            r = await page.evaluate(PRICE)
+            if (r["sheet"] or "").replace("\u00a0", " ") != "10,20 €": errs.append(f"{w}x{h}: the sheet's price is {r['sheet']!r}")
+            if not r["inSheet"] or not r["oneLine"]: errs.append(f"{w}x{h}: the sheet's price leaves its paper, or its head breaks its line")
+            if r["note"] != "Bitllet senzill, preu de Renfe.": errs.append(f"{w}x{h}: the sheet says {r['note']!r} of the price")
+        await page.close()
+    # a fast train (Reus at night: today's last AV from Camp de Tarragona) is sold at a price that moves: no number
+    page = await hero_page(browser, 1440, 900, at="2026-10-01T19:30:00Z")
+    await page.click(".tk .swap"); await page.wait_for_timeout(800)
+    r = await page.evaluate(PRICE); await page.close()
+    if r["printed"] != "PREU VARIABLE": errs.append(f"a fast train's stub prints {r['printed']!r}, expected 'PREU VARIABLE'")
+    return errs
 
 async def check_talons(browser):
     """The stubs (A3, Àlex 18-10): «Compra», Renfe’s search for the train shown. On a desktop just over the
@@ -4606,7 +4647,7 @@ async def main():
             failures += await check_magnet(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · iman"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["talons"]:
-            failures += await check_talons(browser) + await check_days(browser)
+            failures += await check_talons(browser) + await check_days(browser) + await check_price(browser)
             await browser.close(); print("FAIL\n  " + "\n  ".join(failures) if failures else "OK · talons"); sys.exit(1 if failures else 0)
         if sys.argv[1:] == ["hora"]:
             failures += await check_hora(browser)
